@@ -24,6 +24,16 @@ runtime (`Interscript::ML`). Project purpose and direction:
   `text.bytes` is silent garbage.
 - Conformance fixtures come from interscript-models and run env-gated
   (`SECRYST_E2E_ZIP`, `CONFORMANCE_VECTORS`).
+- `Interscript::WasmEngine` (opt-in, `compiler:`) embeds the
+  interscript-rs engine: `lib/interscript/wasm/engine_capi.wasm` is
+  vendored at a pinned commit and sha256 (`PROVENANCE.md` next to it,
+  pinned by a spec) — rebuild only from that commit, and a bump is an
+  engine change that needs the full parity suite. The parity gate over the
+  rs golden capture is `spec/wasm_engine_parity_spec.rb` (subset per PR,
+  `PARITY_FULL=1` nightly in `wasm-parity-full.yml`); the golden is a
+  sibling `../interscript-rs` checkout, never a copy in this repo.
+  `docs/wasm-engine.md` is the user-facing contract (loader, packaging,
+  memory).
 
 ## Laws
 

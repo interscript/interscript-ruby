@@ -71,7 +71,10 @@ module Interscript
       # alternatives — rs/ts/py give compact line:col pointers.
       MAX_EXPECTED = 6
 
-      def initialize(message, filename:, source:, cause: nil)
+      # `filename` and `source` are optional: an engine that reports a
+      # parse failure of a source it parsed itself (the wasm engine) has
+      # the message and the name, not the Ruby-side parse context.
+      def initialize(message, filename: nil, source: nil, cause: nil)
         @filename = filename
         @source = source
         @cause = cause

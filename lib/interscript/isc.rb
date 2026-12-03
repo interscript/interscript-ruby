@@ -16,6 +16,7 @@ module Interscript
     autoload :Serializer, "interscript/isc/serializer"
     autoload :Normalizer, "interscript/isc/normalizer"
     autoload :Generator, "interscript/isc/generator"
+    autoload :ParseError, "interscript/isc/parser"
 
     SCHEMA_VERSION = 1
 

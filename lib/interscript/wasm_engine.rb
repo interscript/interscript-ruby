@@ -1,0 +1,134 @@
+# frozen_string_literal: true
+
+require "json"
+
+# The wasm engine behind the compiler interface. `compiler:
+# Interscript::WasmEngine` on `Interscript.transliterate` / `.load` /
+# `.transliterate_file` (or `-c Interscript::WasmEngine` on the CLI) runs
+# the interscript-rs engine in-process: the vendored `engine_capi.wasm`
+# under wasmtime-rb (`Interscript::Wasm`), fed ISC sources by
+# `Interscript::Wasm::Loader`. There is no transliteration logic in this
+# class — a call is one engine call.
+#
+#   Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
+#     compiler: Interscript::WasmEngine)
+#
+# Maps accumulate in one process-wide runtime (loading a name replaces it),
+# so the second call on a map costs no parse. Introspection the engine
+# exposes rides along: {#map_info}, {#stage_names}, {#run_map_tests}.
+class Interscript::WasmEngine < Interscript::Compiler
+  include Interscript::LanguageAware
+
+  # The process-wide runtime: one wasmtime store, one engine handle.
+  def self.runtime
+    @runtime ||= Interscript::Wasm::Runtime.new
+  end
+
+  # Drop the process-wide runtime (and every loaded map with it). For
+  # tests, and after the load path or the map set changes at runtime.
+  def self.reset_runtime!
+    @runtime&.close
+    @runtime = nil
+  end
+
+  # Compiler interface: a map NAME (or a "a|b" composition) compiles to an
+  # engine over the map's dependency closure. A Ruby document node cannot
+  # be loaded — the engine takes ISC source text.
+  def self.call(map_name)
+    unless String === map_name
+      raise Interscript::SystemConversionError,
+        "the wasm engine loads ISC sources by map name, not #{map_name.class} nodes"
+    end
+
+    new.compile(map_name)
+  end
+
+  # Load every map of the closure that is not loaded yet, dependencies
+  # first (the Loader asks the engine what each map needs). Names already
+  # in the runtime are left as they are.
+  def compile(map_name)
+    @map_names = map_name.split("|").map(&:strip)
+    @runtime = self.class.runtime
+    @map_names.each { |name| Interscript::Wasm::Loader.load_closure(@runtime, name) }
+    self
+  end
+
+  # Transliterate `str` through the map: stage `main` by default, no
+  # language selection unless `language:` names one (ISC-WF-1 W3).
+  #
+  # `each: true` (the `transliterate_each` enumeration of alternatives) is
+  # not an engine surface: it stays on the Regexp executor.
+  def call(str, stage = :main, each: false, language: nil)
+    if each
+      raise Interscript::SystemConversionError,
+        "the wasm engine does not enumerate alternatives (each:); use Interscript::Interpreter"
+    end
+
+    text = utf8(str)
+    if @map_names.length == 1
+      transliterate(@map_names.first, text, stage, language)
+    else
+      compose(text, stage)
+    end
+  end
+
+  # The engine's `MapInfo` of the map (name, systemCode, stages, rulesets,
+  # dependencies, languages, tests) as a Hash.
+  def map_info
+    JSON.parse(@runtime.map_info(@map_names.last))
+  end
+
+  # The stages `transliterate_stage` accepts.
+  def stage_names
+    map_info["stages"]
+  end
+
+  # The dependency documents the engine resolved the map against (the
+  # names `iscrs_load_map` required before the map itself).
+  def map_dependencies
+    map_info["dependencies"]
+  end
+
+  # The map's own embedded tests as the engine's `TestReport`.
+  def run_map_tests
+    JSON.parse(@runtime.run_map_tests(@map_names.first))
+  end
+
+  # The crate version that built the embedded module.
+  def self.version
+    runtime.version
+  end
+
+  private
+
+  # One map: `iscrs_transliterate` for the `main` stage without a
+  # language, `iscrs_transliterate_lang` with one, `iscrs_transliterate_stage`
+  # for a named stage.
+  def transliterate(name, text, stage, language)
+    return @runtime.transliterate(name, text) if stage.to_s == "main" && language.nil?
+    return @runtime.transliterate_lang(name, text, language) if stage.to_s == "main"
+
+    @runtime.transliterate_stage(name, stage, text, language: language)
+  end
+
+  # "a|b" composes as the DSL does: a virtual map running a's main stage,
+  # then b's. The virtual map has no other stage and no `languages`
+  # declaration, so a selection is inert on it.
+  def compose(text, stage)
+    unless stage.to_s == "main"
+      raise Interscript::MapLogicError, %(stage "#{stage}" not found in #{@map_names.join("|")})
+    end
+
+    @map_names.reduce(text) { |str, name| @runtime.transliterate(name, str) }
+  end
+
+  # Strings cross the boundary as UTF-8. A binary string is passed as its
+  # bytes (the engine replaces invalid sequences with U+FFFD, as the JS
+  # facade's TextEncoder does); any other encoding is transcoded.
+  def utf8(str)
+    encoding = str.encoding
+    return str if encoding == Encoding::UTF_8 || encoding == Encoding::ASCII_8BIT
+
+    str.encode(Encoding::UTF_8)
+  end
+end

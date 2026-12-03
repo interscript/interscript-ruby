@@ -1,0 +1,55 @@
+name: wasm-parity-full
+
+# interscript-ruby#886 — the FULL wasm-engine parity gate: every row of the
+# interscript-rs golden capture (tests/golden/isc-wf0.jsonl — 16 322 rows,
+# 453 maps, `iscrs capture`) replayed through the wasm engine AND the
+# compiled-Regexp executor over the same map sources, each against the
+# golden bytes and against each other. This is the gate any deprecation or
+# removal of the Regexp executor rests on; a delta is reported verbatim and
+# fails the run — the gate is never relaxed.
+#
+# Not on the per-push path: the whole corpus in one wasm instance is
+# ~380 MiB of linear memory and the run takes tens of minutes. The rake.yml
+# matrix runs the embed specs and the wasm-parity job runs the recorded
+# subset on every pull request; this runs the whole thing nightly and on
+# dispatch.
+#
+#   gh workflow run wasm-parity-full.yml
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    name: Full wasm-engine parity (whole golden corpus)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: Checkout the rs golden capture
+        uses: actions/checkout@v7
+        with:
+          repository: interscript/interscript-rs
+          path: _rs
+          sparse-checkout: tests/golden
+      - name: Symlink interscript-rs into ../interscript-rs
+        run: ln -s "$PWD/_rs" "$GITHUB_WORKSPACE/../interscript-rs"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - name: Record the payload under test
+        run: |
+          echo "maps gem: $(bundle exec ruby -e 'puts Gem.loaded_specs.fetch("interscript-maps").version')"
+          echo "wasmtime gem: $(bundle exec ruby -e 'puts Gem.loaded_specs.fetch("wasmtime").version')"
+          shasum -a 256 lib/interscript/wasm/engine_capi.wasm
+          wc -l "$GITHUB_WORKSPACE/../interscript-rs/tests/golden/isc-wf0.jsonl"
+      - name: Full parity (PARITY_FULL=1)
+        env:
+          PARITY_FULL: "1"
+        run: bundle exec rspec spec/wasm_engine_parity_spec.rb --format progress

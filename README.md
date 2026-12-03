@@ -18,6 +18,11 @@ vectors.
 gem install interscript
 ----
 
+The `wasmtime` gem comes along precompiled for the common platforms
+(x86_64-linux, x86_64-linux-musl, aarch64-linux, aarch64-linux-musl,
+arm64-darwin, x64-mingw-ucrt, aarch64-mingw-ucrt; Ruby >= 3.3); elsewhere
+it builds from source and needs `cargo`. Details: link:docs/wasm-engine.md[docs/wasm-engine.md].
+
 == Transliterate
 
 [source,sh]
@@ -32,6 +37,23 @@ require "interscript"
 Interscript.transliterate("odni-rus-Cyrl-Latn-2015", "привет")
 # => "privet"
 ----
+
+== Wasm engine (opt-in)
+
+The https://github.com/interscript/interscript-rs[interscript-rs] map
+engine, vendored as WebAssembly and embedded through wasmtime-rb — the
+same engine behind `iscrs` and the npm package, with no Ruby
+transliteration logic of its own. It is opt-in until the full golden
+parity gate is byte-exact (interscript-ruby#886):
+
+[source,ruby]
+----
+Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
+  compiler: Interscript::WasmEngine)
+----
+
+Packaging notes, the loader design, memory, and the parity suite:
+link:docs/wasm-engine.md[docs/wasm-engine.md].
 
 == Workflow extension (ISC-WF-1)
 
