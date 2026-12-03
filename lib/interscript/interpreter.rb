@@ -1,4 +1,7 @@
 class Interscript::Interpreter < Interscript::Compiler
+  # ISC-WF-1 W3 `language:` selection (Interscript.transliterate).
+  include Interscript::LanguageAware
+
   attr_accessor :map
   def compile(map, _: nil)
     @map = map

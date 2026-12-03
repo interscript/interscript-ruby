@@ -13,6 +13,8 @@ module Interscript
   autoload :Detector, "interscript/detector"
   autoload :Isc, "interscript/isc"
   autoload :ML, "interscript/ml"
+  autoload :Wasm, "interscript/wasm"
+  autoload :WasmEngine, "interscript/wasm_engine"
 
   # An error caused by a lack of some map
   class MapNotFoundError < StandardError; end
@@ -22,6 +24,9 @@ module Interscript
   class SystemConversionError < StandardError; end
   # An error caused by an incorrect map implementation
   class MapLogicError < StandardError; end
+  # Marker for engines that honour the ISC-WF-1 W3 `language:` selection
+  # of Interscript.transliterate (the Interpreter and the WasmEngine).
+  module LanguageAware; end
 
   class << self
     def load_path
@@ -60,11 +65,11 @@ module Interscript
       compiled = load(system_code, maps, compiler: compiler)
       if language.nil?
         compiled.call(string)
-      elsif compiler.equal?(Interscript::Interpreter)
+      elsif compiled.is_a?(Interscript::LanguageAware)
         compiled.call(string, language: language)
       else
         raise ArgumentError,
-          "language selection is only supported by Interscript::Interpreter, not #{compiler}"
+          "language selection is only supported by Interscript::Interpreter and Interscript::WasmEngine, not #{compiler}"
       end
     end
 
