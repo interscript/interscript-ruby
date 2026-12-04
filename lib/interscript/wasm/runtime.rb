@@ -3,11 +3,10 @@
 begin
   require "wasmtime"
 rescue LoadError => e
-  raise LoadError,
-        "Interscript::WasmEngine needs the wasmtime gem (an opt-in engine, so it is " \
-        "not a dependency of interscript). Add `gem \"wasmtime\", \"~> 50.0\"` to " \
-        "your Gemfile (or `gem install wasmtime`) — see docs/wasm-engine.md.",
-        cause: e
+  message = "Interscript::WasmEngine needs the wasmtime gem (an opt-in engine, so it is " \
+            "not a dependency of interscript). Add `gem \"wasmtime\", \"~> 50.0\"` to your " \
+            "Gemfile (or `gem install wasmtime`) — see docs/wasm-engine.md."
+  raise LoadError, message, cause: e
 end
 
 # The C-ABI host: wasmtime-rb over the vendored `engine_capi.wasm`
