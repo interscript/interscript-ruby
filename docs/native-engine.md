@@ -26,14 +26,20 @@ It is **opt-in and a soft dependency**: `gem install interscript` does not
 pull it, and the first use of `Interscript::NativeEngine` names what to
 add.
 
-Until the platform gems are published (interscript/interscript-rs#66),
-build it from the interscript-rs checkout:
+The gem ships as precompiled platform gems (Linux glibc and musl, macOS,
+Windows) and as a source gem that compiles the binding with Rust:
 
 ```sh
-cd interscript-rs/ruby
-RUSTFLAGS="-C link-arg=-Wl,-undefined,dynamic_lookup" cargo build --release  # macOS; Linux needs no flag
-cp target/release/libinterscript_native.dylib lib/interscript_native.bundle
-gem build interscript-native.gemspec && gem install --local ./interscript-native-*.gem
+gem install interscript-native
+```
+
+Until the first release is tagged (interscript/interscript-rs#66), build it
+from an interscript-rs checkout:
+
+```sh
+cd interscript-rs
+bundle exec rake build
+gem install --local pkg/interscript-native-*.gem   # compiles: needs Rust
 ```
 
 ## What it covers
@@ -52,18 +58,21 @@ languages, tests), `#stage_names`, `#map_dependencies` and
 Errors keep the gem's typed hierarchy: `Interscript::MapNotFoundError`,
 `Interscript::MapLogicError`, `Interscript::SystemConversionError`.
 
-## Measured (2026-12-04, Apple M1 Max, the maps benchmark protocol)
+## Measured (interscript-rs#67 — Apple M1 Max, Ruby 4.0.7, 465 maps, 16,322 golden rows)
 
-| path | corpus load (457 maps) | golden replay (16,322 rows) | steady RSS |
-|---|---|---|---|
-| native (magnus) | **16.9 s** | **63 ms** — 258,000 rows/s, byte-exact | **539 MB** |
-| Regexp executor (the default) | 131.9 s | 6,631 ms | 1,525 MB |
-| wasm engine (opt-in) | — | — | — |
+| path | corpus load | golden replay | steady RSS | first call, cold |
+|---|---|---|---|---|
+| native (magnus) | **21.3 s** | **76 ms** — 215,000 rows/s, byte-exact | 541 MB | **50 ms** |
+| wasm engine (opt-in) | 20.6 s | 163 ms — 100,000 rows/s | **442 MB** | 380 ms |
+| Regexp executor (the default) | 170.6 s | 12,857 ms — 1,270 rows/s | 1,064 MB | 133 ms |
 
-The native engine is ~7.8× faster than the Regexp executor on the corpus
-and ~100× on replay at a third of the memory. `var-ara-Arab-Arab-rababa`
-(an ML funcall map) loads in none of the engine hosts — the host serves it
-through the Regexp executor, as with wasm.
+Corpus parse is a tie between the two engine paths (both run parsanol).
+The native engine replays 2.1× faster than the wasm engine and starts
+7.6× faster (wasmtime boots for 330 ms before the first map is read), at
+100 MB more steady memory. Against the Regexp executor it loads the
+corpus 8× faster, replays 169× faster and holds half the memory.
+`var-ara-Arab-Arab-rababa` (an ML funcall map) loads in neither engine —
+it stays on the Regexp executor.
 
 ## Parity
 

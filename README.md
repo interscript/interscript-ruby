@@ -62,8 +62,8 @@ link:docs/wasm-engine.md[docs/wasm-engine.md].
 The same interscript-rs core, reached natively through the
 https://github.com/interscript/interscript-rs[extension built with
 magnus] (rb-sys) — no WebAssembly layer, one extension call per
-operation. Roughly 7.8x faster than the Regexp executor on the corpus
-and ~100x on replay at a third of the memory; see
+operation. Loads the corpus 8x faster than the Regexp executor and
+replays the golden capture 169x faster at half the memory; see
 link:docs/native-engine.md[docs/native-engine.md]. Opt-in, and the
 `interscript-native` gem is a soft dependency (interscript-ruby#892):
 
