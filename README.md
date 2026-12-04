@@ -18,10 +18,12 @@ vectors.
 gem install interscript
 ----
 
-The `wasmtime` gem comes along precompiled for the common platforms
-(x86_64-linux, x86_64-linux-musl, aarch64-linux, aarch64-linux-musl,
-arm64-darwin, x64-mingw-ucrt, aarch64-mingw-ucrt; Ruby >= 3.3); elsewhere
-it builds from source and needs `cargo`. Details: link:docs/wasm-engine.md[docs/wasm-engine.md].
+The wasm engine is opt-in and needs the `wasmtime` gem, which the gemspec
+does not declare: add `gem "wasmtime", "~> 50.0"` to your Gemfile. It is
+precompiled for the common platforms (x86_64-linux, x86_64-linux-musl,
+aarch64-linux, aarch64-linux-musl, arm64-darwin, x64-mingw-ucrt,
+aarch64-mingw-ucrt; Ruby >= 3.3); elsewhere it builds from source and needs
+`cargo`. Details: link:docs/wasm-engine.md[docs/wasm-engine.md].
 
 == Transliterate
 
