@@ -36,11 +36,10 @@ Gem::Specification.new do |spec|
   spec.add_dependency "interscript-maps", "~> 3.0"
   spec.add_dependency "text"
   spec.add_dependency "parsanol", ">= 1.5.1", "< 2"
-  # The wasm engine's runtime (Interscript::WasmEngine): precompiled gems
-  # for x86_64-linux, x86_64-linux-musl, aarch64-linux, aarch64-linux-musl,
-  # arm64-darwin, x64-mingw-ucrt and aarch64-mingw-ucrt (Ruby >= 3.3,
-  # < 4.1), source build (`ruby` platform) elsewhere — see docs/wasm-engine.md.
-  # Pinned to the 50.x line: wasmtime-rb bumps its major with every
-  # wasmtime release and the vendored module's host surface follows it.
-  spec.add_dependency "wasmtime", "~> 50.0"
+  # The wasm engine's runtime (Interscript::WasmEngine) is opt-in, so its
+  # wasmtime-rb runtime is a SOFT dependency: the gem installs without it and
+  # the first use of WasmEngine says what to add (docs/wasm-engine.md).
+  # The specs run against the 50.x line — wasmtime-rb bumps its major with
+  # every wasmtime release and the vendored module's host surface follows it.
+  spec.add_development_dependency "wasmtime", "~> 50.0"
 end

@@ -91,8 +91,16 @@ trades it the other way.
 
 ## Packaging: wasmtime-rb
 
-`interscript.gemspec` declares `wasmtime ~> 50.0` — a hard dependency, so
-`gem install interscript` brings it in.
+The engine is opt-in, so `wasmtime ~> 50.0` is a **soft dependency**: the
+gemspec does not declare it, `gem install interscript` does not bring it
+in, and the first use of `Interscript::WasmEngine` names what to add. Add it
+to the application's Gemfile:
+
+```
+gem "wasmtime", "~> 50.0"
+```
+
+(The gemspec declares it only as a development dependency, for the specs.)
 
 wasmtime-rb ships **precompiled** gems (the C extension is already built)
 for: `x86_64-linux`, `x86_64-linux-musl`, `aarch64-linux`,
