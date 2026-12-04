@@ -57,6 +57,22 @@ Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
 Packaging notes, the loader design, memory, and the parity suite:
 link:docs/wasm-engine.md[docs/wasm-engine.md].
 
+== Native engine (opt-in)
+
+The same interscript-rs core, reached natively through the
+https://github.com/interscript/interscript-rs[extension built with
+magnus] (rb-sys) — no WebAssembly layer, one extension call per
+operation. Roughly 7.8x faster than the Regexp executor on the corpus
+and ~100x on replay at a third of the memory; see
+link:docs/native-engine.md[docs/native-engine.md]. Opt-in, and the
+`interscript-native` gem is a soft dependency (interscript-ruby#892):
+
+[source,ruby]
+----
+Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
+  compiler: Interscript::NativeEngine)
+----
+
 == Workflow extension (ISC-WF-1)
 
 Maps can reuse rule blocks and condition rows on a language. A

@@ -1,0 +1,70 @@
+# frozen_string_literal: true
+
+# The native engine behind the Compiler contract (interscript-ruby#892).
+# Skipped when the extension is not installed (it is not on rubygems yet —
+# interscript/interscript-rs#66).
+
+require "interscript"
+
+module NativeEngineSpecSupport
+  module_function
+
+  def available?
+    require "interscript_native"
+    true
+  rescue LoadError
+    false
+  end
+end
+
+if NativeEngineSpecSupport.available?
+  RSpec.describe Interscript::NativeEngine do
+    after(:each) { described_class.reset_engine! }
+
+    let(:russian) { "bgnpcgn-ukr-Cyrl-Latn-2019" }
+
+    it "exposes the crate version" do
+      expect(described_class.version).to match(/\A\d+\.\d+\.\d+\z/)
+    end
+
+    it "transliterates through the Compiler interface" do
+      out = Interscript.transliterate(russian, "Антон", {}, compiler: described_class)
+      expect(out).to eq("Anton")
+    end
+
+    it "walks dependencies through the engine's own parser helper" do
+      out = Interscript.transliterate("bgnpcgn-mkd-Cyrl-Latn-1981", "Антон", {}, compiler: described_class)
+      expect(out).to be_a(String)
+      expect(out).not_to be_empty
+      engine = described_class.call("bgnpcgn-mkd-Cyrl-Latn-1981")
+      expect(engine.map_dependencies).to include("var-Cyrl")
+    end
+
+    it "reports the engine's MapInfo" do
+      engine = described_class.call(russian)
+      info = engine.map_info
+      expect(info).to include("name" => russian, "stages" => ["main"])
+      expect(info.keys).to include("system_code", "rulesets", "dependencies", "languages", "tests")
+    end
+
+    it "runs the map's embedded tests through the engine" do
+      engine = described_class.call(russian)
+      report = engine.run_map_tests
+      expect(report).to include("passed", "failed", "failures")
+      expect(report["passed"] + report["failed"]).to be > 0
+    end
+
+    it "raises MapNotFoundError for an unknown map" do
+      expect {
+        described_class.call("nope-9.9")
+      }.to raise_error(Interscript::MapNotFoundError)
+    end
+
+    it "does not enumerate alternatives" do
+      engine = described_class.call(russian)
+      expect {
+        engine.call("Антон", each: true)
+      }.to raise_error(Interscript::SystemConversionError, /enumerate alternatives/)
+    end
+  end
+end
