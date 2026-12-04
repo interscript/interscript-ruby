@@ -4,6 +4,9 @@ gemspec
 
 gem "rake", "~> 13.0"
 gem "rspec", "~> 3.13"
+# The magnus extension (ruby#892): local/dev only until it ships on rubygems
+# (interscript/interscript-rs#66). CI runs without the flag.
+gem "interscript-native" if ENV["INTERSCRIPT_NATIVE"] == "1"
 # The ISC YAML bridge (lib/interscript/isc/yaml_bridge.rb) hard-requires
 # lutaml/model; the round-trip specs exercise it. Dev-only here — the
 # gemspec does not declare it (owner decision; the autoload fails

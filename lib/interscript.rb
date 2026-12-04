@@ -15,6 +15,7 @@ module Interscript
   autoload :ML, "interscript/ml"
   autoload :Wasm, "interscript/wasm"
   autoload :WasmEngine, "interscript/wasm_engine"
+  autoload :NativeEngine, "interscript/native_engine"
 
   # An error caused by a lack of some map
   class MapNotFoundError < StandardError; end

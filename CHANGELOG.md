@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Interscript::NativeEngine`: the interscript-rs core as a native Ruby
+  extension through the magnus binding (interscript-ruby#892;
+  interscript/interscript-rs#65). Opt-in via
+  `compiler: Interscript::NativeEngine`; the default engine is unchanged
+  in this release. A soft dependency: the `interscript-native` gem is
+  not declared by the gemspec. Parity: the rs golden capture byte-exact
+  through the native engine and the Regexp executor
+  (`spec/native_engine_parity_spec.rb`). See `docs/native-engine.md`.
 - `Interscript::WasmEngine`: the interscript-rs map engine vendored as
   WebAssembly (`lib/interscript/wasm/engine_capi.wasm`, pinned by
   `PROVENANCE.md` next to it) and embedded through wasmtime-rb (a soft
