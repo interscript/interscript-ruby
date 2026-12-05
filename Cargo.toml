@@ -1,0 +1,8 @@
+# The gem's native engine (ext/interscript_native) and nothing else. The
+# engine itself is the `interscript` crate, a cargo dependency pinned by
+# Cargo.lock. The cross build (rakelib/compile.rake) finds the extension
+# crate through `cargo metadata` here, and both files ship in the gem so a
+# source install builds the same dependency set.
+[workspace]
+resolver = "2"
+members = ["ext/interscript_native"]

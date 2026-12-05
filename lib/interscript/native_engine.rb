@@ -1,13 +1,9 @@
 # frozen_string_literal: true
 
-# The native engine: the interscript-rs core as a Ruby extension through
-# the magnus binding (interscript/interscript-rs `ruby/` crate;
-# interscript-ruby#892).
+# The native engine: the interscript-rs core as this gem's own extension
+# (ext/interscript_native, the magnus binding; interscript-ruby#892).
 #
-# Opt-in until the extension gem ships as a release dependency (ruby#893):
-#
-#   # Gemfile — or build it from interscript/interscript-rs ruby/
-#   gem "interscript-native"
+# Opt-in until it becomes the default (ruby#893):
 #
 #   Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
 #     compiler: Interscript::NativeEngine)
@@ -19,10 +15,11 @@ begin
   require "interscript_native"
 rescue LoadError => e
   raise LoadError,
-    "Interscript::NativeEngine needs the interscript-native extension (the " \
-    "magnus binding of the interscript-rs core). Install the gem or build it " \
-    "from interscript/interscript-rs `ruby/` — see docs/native-engine.md. " \
-    "(#{e.message})"
+    "Interscript::NativeEngine needs the gem's native engine, and this " \
+    "installation does not have it: it is skipped on engines that cannot " \
+    "load it and when INTERSCRIPT_NATIVE=0 is set at install time. " \
+    "Reinstall without that, or use Interscript::Interpreter. " \
+    "See docs/native-engine.md. (#{e.message})"
 end
 
 class Interscript::NativeEngine < Interscript::Compiler

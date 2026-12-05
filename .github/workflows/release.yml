@@ -1,20 +1,209 @@
 name: release
 
+# The interscript gem with its native engine (ext/interscript_native).
+#
+# - Pull requests touching the engine build: the lock check against the
+#   engine's own lock, every platform gem cross-built, and each one installed
+#   and smoke-tested on its own platform on every Ruby it carries.
+# - Tag v<version> (pushed after the version bump): the gem's suite, the same
+#   builds and checks, then every gem — the source gem and the platform gems
+#   — is published to rubygems.org through trusted publishing.
+
 on:
   push:
     tags:
       - 'v*'
+  pull_request:
+    paths:
+      - "ext/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rakelib/**"
+      - "tools/native_lock_check.rb"
+      - "interscript.gemspec"
+      - "Gemfile"
+      - "Rakefile"
+      - "lib/interscript_native.rb"
+      - "lib/interscript/native_engine.rb"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One binary per Ruby minor inside each platform gem: a binary built
+  # against Ruby 3.3 loaded on 3.4 but failed on 4.0. rake-compiler stamps
+  # each gem with the Ruby range it was built for.
+  BUILD_RUBIES: "3.3,3.4,4.0"
+  # The engine is a git dependency of the extension
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # The check every built gem passes: a real map through the gem's public
+  # API, with the expected output stated here.
+  SMOKE: |
+    out = Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица", {}, compiler: Interscript::NativeEngine)
+    abort "expected Kirillica, got #{out.inspect}" unless out == "Kirillica"
+    puts "smoke ok: #{RUBY_PLATFORM} ruby #{RUBY_VERSION} engine #{Interscript::NativeEngine.version}"
+
 jobs:
+  lock:
+    name: The engine's dependencies match the engine's own lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo.lock builds the engine's own dependency versions
+        run: ruby tools/native_lock_check.rb
+
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - x86_64-linux
+          - aarch64-linux
+          - x86_64-linux-musl
+          - aarch64-linux-musl
+          - arm64-darwin
+          - x86_64-darwin
+          - x64-mingw-ucrt
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - uses: oxidize-rb/actions/cross-gem@v1
+        with:
+          platform: ${{ matrix.platform }}
+          ruby-versions: ${{ env.BUILD_RUBIES }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gem-${{ matrix.platform }}
+          path: pkg/*-${{ matrix.platform }}.gem
+          if-no-files-found: error
+
+  smoke:
+    # A real map through the gem's public API: the platform gem installs
+    # with its dependencies, and the native engine transliterates.
+    name: Smoke test ${{ matrix.platform }} on ruby ${{ matrix.ruby }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby:
+          - "3.3"
+          - "3.4"
+          - "4.0"
+        platform:
+          - x86_64-linux
+          - aarch64-linux
+          - arm64-darwin
+          - x86_64-darwin
+          - x64-mingw-ucrt
+        include:
+          - platform: x86_64-linux
+            os: ubuntu-latest
+          - platform: aarch64-linux
+            os: ubuntu-24.04-arm
+          - platform: arm64-darwin
+            os: macos-latest
+          - platform: x86_64-darwin
+            os: macos-15-intel
+          - platform: x64-mingw-ucrt
+            os: windows-latest
+    steps:
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gem-${{ matrix.platform }}
+          path: pkg/
+
+      - name: Install the gem
+        shell: bash
+        run: gem install --no-document pkg/interscript-*.gem
+
+      - name: Smoke test
+        shell: bash
+        run: ruby -rinterscript -e "$SMOKE"
+
+  smoke-musl:
+    name: Smoke test ${{ matrix.platform }} (alpine)
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Alpine (musl) Ruby on the runner's own architecture: glibc runners
+        # cannot load a musl gem, and a container has no ruby/setup-ruby.
+        include:
+          - platform: x86_64-linux-musl
+            os: ubuntu-latest
+            docker_platform: linux/amd64
+          - platform: aarch64-linux-musl
+            os: ubuntu-24.04-arm
+            docker_platform: linux/arm64
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gem-${{ matrix.platform }}
+          path: pkg/
+
+      - name: Install the gem and smoke-test it in Alpine
+        run: |
+          docker run --rm --platform ${{ matrix.docker_platform }} -v "$PWD:/work" -w /work -e SMOKE alpine:3.21 sh -ec '
+            apk add --no-cache ruby
+            gem install --no-document pkg/interscript-*.gem
+            ruby -rinterscript -e "$SMOKE"'
+
+  source:
+    name: Source gem (compiled and smoke-tested on install)
+    runs-on: ubuntu-latest
+    env:
+      # bundle install only needs rake here; the install below is what compiles
+      INTERSCRIPT_NATIVE: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Build the source gem
+        run: bundle exec rake build
+
+      - name: Install it (compiles the engine, as for a user)
+        run: gem install --no-document pkg/interscript-*.gem
+
+      - name: Smoke test
+        run: ruby -rinterscript -e "$SMOKE"
+
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     # Builds the gem FROM THIS REPO at the pushed tag and publishes it.
     # The previous workflow checked out the monorepo and shipped the
     # monorepo's ruby/ tree — the v3.2.0 gem therefore did not contain
     # this repo's decode fixes (512-step cap, UTF-8 scrub).
+    needs: [lock, build, smoke, smoke-musl, source]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -23,7 +212,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ruby/setup-ruby@v1
+      # The suite runs with the engine compiled, as every install has it
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -33,13 +223,14 @@ jobs:
         # skip them here (the CI matrix covers them)
         run: SKIP_JS=1 SKIP_PYTHON=1 bundle exec rake
 
-      - name: Build the gem
-        run: |
-          mkdir -p pkg
-          gem build interscript.gemspec
-          cp interscript-*.gem pkg/
-          ls -la pkg/
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gem-*
+          path: pkg/
+          merge-multiple: true
 
+      # Runs `bundle exec rake release`: the source gem is built into pkg/
+      # beside the platform gems, and every gem at this version is pushed.
       - name: Publish to rubygems.org (trusted publishing)
         # Org law: OIDC trusted publishing, never API-key tokens. Requires
         # the one-time rubygems.org trusted-publisher registration for

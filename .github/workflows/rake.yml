@@ -9,6 +9,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # The gem's native engine (ext/interscript_native) depends on the
+  # interscript-rs crate as a git source, and compiles on a source checkout:
+  # bundler does not build a project's own extension, so the jobs that run
+  # the suite compile it first (`rake compile`).
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
 jobs:
   rspec:
     name: Test on Ruby ${{ matrix.ruby }} / ${{ matrix.os }}
@@ -24,16 +31,20 @@ jobs:
       SKIP_PYTHON: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
+      - name: Compile the native engine
+        run: bundle exec rake compile
       - name: RSpec
         run: bundle exec rspec
 
   standard:
     name: StandardRB
     runs-on: ubuntu-latest
+    env:
+      INTERSCRIPT_NATIVE: "0" # lint needs no compiled engine
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
@@ -45,6 +56,8 @@ jobs:
   conformance-matrix:
     name: Conformance matrix (frozen fixtures)
     runs-on: ubuntu-latest
+    env:
+      INTERSCRIPT_NATIVE: "0" # the neural layer does not use the native engine
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
@@ -85,12 +98,14 @@ jobs:
   # interscript-ruby#886 — the wasm-engine parity gate on every PR: the
   # recorded subset of the rs golden capture (first 20 rows of each of the
   # 10 parity maps) through the wasm engine AND the Regexp executor, byte
-  # for byte against the golden and against each other. The whole capture
-  # (16 322 rows / 453 maps) is the nightly wasm-parity-full workflow.
-  # The embed specs themselves (spec/interscript/wasm, spec/wasm_engine_spec)
-  # need no golden and run in the matrix above.
+  # for byte against the golden and against each other. The native engine
+  # (ruby#892) replays the same subset (spec/native_engine_parity_spec.rb).
+  # The whole capture (16 322 rows / 453 maps) is the nightly
+  # wasm-parity-full workflow. The embed specs themselves
+  # (spec/interscript/wasm, spec/wasm_engine_spec) need no golden and run in
+  # the matrix above.
   wasm-parity:
-    name: Wasm-engine parity (golden subset)
+    name: Engine parity (golden subset)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -103,14 +118,19 @@ jobs:
           sparse-checkout: tests/golden
       - name: Symlink interscript-rs into ../interscript-rs
         run: ln -s "$PWD/_rs" "$GITHUB_WORKSPACE/../interscript-rs"
-      - uses: ruby/setup-ruby@v1
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
         with:
           ruby-version: "3.4"
           bundler-cache: true
+      - name: Compile the native engine
+        run: bundle exec rake compile
+      - name: The engine's dependencies match the engine's own lock
+        run: bundle exec rake native:lock_check
       - name: Record the payload under test
         run: |
           echo "maps gem: $(bundle exec ruby -e 'puts Gem.loaded_specs.fetch("interscript-maps").version')"
           echo "wasmtime gem: $(bundle exec ruby -e 'puts Gem.loaded_specs.fetch("wasmtime").version')"
           shasum -a 256 lib/interscript/wasm/engine_capi.wasm
+          echo "native engine: $(bundle exec ruby -e 'require "interscript"; puts Interscript::NativeEngine.version')"
       - name: Parity (recorded subset)
-        run: bundle exec rspec spec/wasm_engine_parity_spec.rb --format documentation
+        run: bundle exec rspec spec/wasm_engine_parity_spec.rb spec/native_engine_parity_spec.rb --format documentation

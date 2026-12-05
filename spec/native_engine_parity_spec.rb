@@ -11,9 +11,10 @@
 #   3. therefore the binding === Regexp — the parity the Ruby default flip
 #      (ruby#893) rests on.
 #
-# The extension is not published yet (interscript/interscript-rs#66): when
-# `require "interscript_native"` fails the examples skip, and CI installs
-# the platform gem once it ships.
+# The engine is the gem's own (ext/interscript_native); CI compiles it with
+# `rake compile`. When it is not built — a checkout that has not, an engine
+# that cannot load it, INTERSCRIPT_NATIVE=0 at install time — the examples
+# skip.
 
 require "interscript"
 require "json"

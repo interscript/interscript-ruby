@@ -9,6 +9,13 @@
 /test/tmp/
 /test/version_tmp/
 /tmp/
+# The native engine's build output: cargo's target directory, and the
+# binaries `rake compile` puts under lib/ (the platform gems carry their own).
+/target/
+/lib/interscript_native/**/*.so
+/lib/interscript_native/**/*.bundle
+/lib/interscript_native/**/*.dylib
+/lib/interscript_native/**/*.dll
 /Gemfile.lock
 
 # Used by dotenv library to load environment variables.

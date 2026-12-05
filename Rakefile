@@ -4,7 +4,12 @@ require "rspec/core/rake_task"
 
 RSpec::Core::RakeTask.new(:spec)
 
+# Shares its name with the native engine's `compile` (rakelib/compile.rake):
+# rake merges the two, so a bare `rake compile` builds the engine and must
+# not then run the map compiler without arguments.
 task :compile, [:compiler, :target] do |t, args|
+  next unless args[:compiler]
+
   require "interscript"
 
   compiler, ext = case args[:compiler]
@@ -144,9 +149,12 @@ end
 task default: :spec
 
 # bundler's release task aborts when the v* tag already exists; push the
-# built gem directly (rubygems/release-gem exports the OIDC-derived key).
+# built gems directly (rubygems/release-gem exports the OIDC-derived key):
+# the source gem, and every platform gem the cross build put in pkg/.
 Rake::Task["release"].clear
 task release: :build do
   require "interscript/version"
-  sh "gem push pkg/interscript-#{Interscript::VERSION}.gem"
+  gems = Dir["pkg/interscript-#{Interscript::VERSION}*.gem"].sort
+  abort "pkg/ has no interscript #{Interscript::VERSION} gems" if gems.empty?
+  gems.each { |gem| sh "gem push #{gem}" }
 end
