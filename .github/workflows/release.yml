@@ -177,9 +177,6 @@ jobs:
   source:
     name: Source gem (compiled and smoke-tested on install)
     runs-on: ubuntu-latest
-    env:
-      # bundle install only needs rake here; the install below is what compiles
-      INTERSCRIPT_NATIVE: "0"
     steps:
       - uses: actions/checkout@v7
 
