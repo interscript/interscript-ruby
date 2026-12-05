@@ -28,6 +28,11 @@ RSpec.configure do |config|
   end
   # standard:enable Style/GlobalVars
 
+  # The native engine (the default) holds its maps process-wide; the Regexp
+  # executor has no such state. Reset between examples so neither a map a
+  # spec wrote nor a fallback leaks into the next one.
+  config.after(:example) { Interscript::NativeEngine.reset_engine! }
+
   config.expect_with :rspec do |c|
     c.syntax = :expect
   end

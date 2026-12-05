@@ -18,12 +18,11 @@ vectors.
 gem install interscript
 ----
 
-The wasm engine is opt-in and needs the `wasmtime` gem, which the gemspec
-does not declare: add `gem "wasmtime", "~> 50.0"` to your Gemfile. It is
-precompiled for the common platforms (x86_64-linux, x86_64-linux-musl,
-aarch64-linux, aarch64-linux-musl, arm64-darwin, x64-mingw-ucrt,
-aarch64-mingw-ucrt; Ruby >= 3.3); elsewhere it builds from source and needs
-`cargo`. Details: link:docs/wasm-engine.md[docs/wasm-engine.md].
+The gem carries its engine. It is precompiled for the common platforms
+(x86_64-linux, x86_64-linux-musl, aarch64-linux, aarch64-linux-musl,
+arm64-darwin, x86_64-darwin, x64-mingw-ucrt; one binary per Ruby minor,
+3.3 / 3.4 / 4.0); elsewhere it builds from source and needs `cargo`.
+Details: link:docs/native-engine.md[docs/native-engine.md].
 
 == Transliterate
 
@@ -40,40 +39,33 @@ Interscript.transliterate("odni-rus-Cyrl-Latn-2015", "привет")
 # => "privet"
 ----
 
-== Wasm engine (opt-in)
+== Engines
 
-The https://github.com/interscript/interscript-rs[interscript-rs] map
-engine, vendored as WebAssembly and embedded through wasmtime-rb — the
-same engine behind `iscrs` and the npm package, with no Ruby
-transliteration logic of its own. It is opt-in until the full golden
-parity gate is byte-exact (interscript-ruby#886):
+`Interscript.transliterate` runs the native engine by default
+(`Interscript::NativeEngine`): the
+https://github.com/interscript/interscript-rs[interscript-rs] map engine as
+this gem's own extension, built with magnus — the same engine behind
+`iscrs` and the npm package, with no Ruby transliteration logic of its own.
+It loads the corpus 8x faster than the Regexp executor and replays the
+golden capture 169x faster at half the memory.
 
 [source,ruby]
 ----
-Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
-  compiler: Interscript::WasmEngine)
+Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица")
+# => "Kirillica"
 ----
 
-Packaging notes, the loader design, memory, and the parity suite:
+A map the engine cannot serve is handed to the Regexp executor
+(`Interscript::Interpreter`) automatically — a reversed map name, an ML
+funcall, `transliterate_each` — and so is everything when the extension is
+absent (JRuby, TruffleRuby). `compiler: Interscript::Interpreter` selects
+the Regexp executor explicitly. Details:
+link:docs/native-engine.md[docs/native-engine.md].
+
+`Interscript::WasmEngine` — the same engine as WebAssembly, under
+wasmtime-rb — is deprecated: the native engine made it redundant. It warns
+when selected and is removed in the next major release. Details:
 link:docs/wasm-engine.md[docs/wasm-engine.md].
-
-== Native engine (opt-in)
-
-The same interscript-rs core, reached natively through the
-https://github.com/interscript/interscript-rs[extension built with
-magnus] (rb-sys) — no WebAssembly layer, one extension call per
-operation. Loads the corpus 8x faster than the Regexp executor and
-replays the golden capture 169x faster at half the memory; see
-link:docs/native-engine.md[docs/native-engine.md]. Opt-in
-(interscript-ruby#892). The engine is part of this gem
-(`ext/interscript_native`): precompiled in the platform gems for Linux,
-macOS and Windows, compiled on a source install — which needs Rust:
-
-[source,ruby]
-----
-Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
-  compiler: Interscript::NativeEngine)
-----
 
 == Workflow extension (ISC-WF-1)
 
@@ -137,19 +129,26 @@ crystal simply cannot execute maps that declare a vocalization step.
 [source,sh]
 ----
 bundle install
-bundle exec rake   # spec suite
+bundle exec rake compile   # the native engine (needs Rust)
+bundle exec rake           # spec suite
 ----
 
+`bundle install` does not build the gem's own extension. Without
+`rake compile` the suite still passes — every call falls back to the
+Regexp executor — but the native-engine examples skip.
 `SKIP_JS=1 SKIP_PYTHON=1` exclude the cross-compiler *execution* specs
 (they need the monorepo's sibling js assets); that coverage is owned by
 the CI matrix that runs on every push.
 
 == Release
 
-Push a `v*` tag: the release workflow runs the spec suite, builds the
-gem, and publishes via RubyGems.org trusted publishing (OIDC). The
+Bump `lib/interscript/version.rb`, then push a `v*` tag: the release
+workflow cross-builds a platform gem per platform and smoke-tests each on
+its own platform, runs the spec suite, builds the source gem, and publishes
+them all through RubyGems.org trusted publishing (OIDC). The
 `interscript-maps` dependency is pinned to the published lineage
-(`~> 2.5`), not derived from the gem version.
+(`~> 3.0`), not derived from the gem version; the native engine is pinned
+to the `interscript` crate (`ext/interscript_native/PROVENANCE.md`).
 
 == Project
 

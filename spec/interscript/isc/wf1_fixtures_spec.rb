@@ -54,13 +54,12 @@ RSpec.describe "ISC-WF-1 fixtures" do
       expect(Interscript.transliterate("wf1-dependent", "กิ", language: :tha)).to eq("gyy")
     end
 
-    it "is rejected with a clear error on the non-Interpreter compilers" do
-      # Only the Interpreter implements selection; Ruby's positional-hash
-      # rules would otherwise silently swallow the kwarg in the compiled
-      # runtimes' call(str, stage).
+    it "is rejected with a clear error on a compiler without language support" do
+      # Ruby's positional-hash rules would otherwise silently swallow the
+      # kwarg in the compiled runtimes' call(str, stage).
       expect {
         Interscript.transliterate("wf1-dependent", "ก", compiler: Interscript::Compiler::Ruby, language: "tha")
-      }.to raise_error(ArgumentError, /only supported by Interscript::Interpreter/)
+      }.to raise_error(ArgumentError, /only supported by engines that include Interscript::LanguageAware/)
     end
   end
 end

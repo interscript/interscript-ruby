@@ -1,29 +1,29 @@
 # frozen_string_literal: true
 
-# The native engine behind the Compiler contract (interscript-ruby#892).
-# Skipped when the engine is not built: a checkout without `rake compile`, an
-# engine that cannot load it, or INTERSCRIPT_NATIVE=0 at install time.
+# The native engine behind the Compiler contract (interscript-ruby#892),
+# exercised strict: with the routing off, nothing here can pass through a
+# fallback to the Regexp executor. Skipped when the engine is not built: a
+# checkout without `rake compile`, an engine that cannot load it, or
+# INTERSCRIPT_NATIVE=0 at install time. The routing itself is
+# spec/interscript/default_engine_spec.rb.
 
 require "interscript"
 
-module NativeEngineSpecSupport
-  module_function
-
-  def available?
-    require "interscript_native"
-    true
-  rescue LoadError
-    false
-  end
-end
-
-if NativeEngineSpecSupport.available?
+if Interscript::NativeEngine.available?
   RSpec.describe Interscript::NativeEngine do
+    around(:each) do |example|
+      strict = described_class.strict
+      described_class.strict = true
+      example.run
+    ensure
+      described_class.strict = strict
+    end
+
     after(:each) { described_class.reset_engine! }
 
     let(:russian) { "bgnpcgn-ukr-Cyrl-Latn-2019" }
 
-    it "exposes the crate version" do
+    it "exposes the engine's version" do
       expect(described_class.version).to match(/\A\d+\.\d+\.\d+\z/)
     end
 
@@ -65,6 +65,12 @@ if NativeEngineSpecSupport.available?
       expect {
         engine.call("Антон", each: true)
       }.to raise_error(Interscript::SystemConversionError, /enumerate alternatives/)
+    end
+
+    it "raises, not routes, for what it cannot load" do
+      expect {
+        described_class.call("var-ara-Arab-Arab-rababa")
+      }.to raise_error(Interscript::SystemConversionError, /funcall/)
     end
   end
 end

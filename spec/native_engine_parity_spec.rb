@@ -38,11 +38,8 @@ module NativeParity
 
   module_function
 
-  def extension_available?
-    require "interscript_native"
-    true
-  rescue LoadError
-    false
+  def native_available?
+    Interscript::NativeEngine.available?
   end
 
   def golden_path
@@ -83,8 +80,18 @@ end
 
 ENV["INTERSCRIPT_MAPS_PATH"]&.split(File::PATH_SEPARATOR)&.each { |dir| Interscript.load_path.unshift(dir) }
 
+# Strict: with the routing to the Regexp executor off, a fallback cannot
+# pass for native output.
 RSpec.describe "native-engine parity — the rs golden capture (#{NativeParity::FULL ? "FULL" : "recorded subset"})" do
-  next unless NativeParity.extension_available? && NativeParity.selected.any?
+  next unless NativeParity.native_available? && NativeParity.selected.any?
+
+  around(:each) do |example|
+    strict = Interscript::NativeEngine.strict
+    Interscript::NativeEngine.strict = true
+    example.run
+  ensure
+    Interscript::NativeEngine.strict = strict
+  end
 
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 

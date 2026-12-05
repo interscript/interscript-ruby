@@ -61,7 +61,9 @@ class Interscript::Interpreter < Interscript::Compiler
             options_set = true
 
             opts = options.map { |i| (0...i).to_a }
-            choices = opts[0].product(*opts[1..])
+            # No rule offered an alternative: the one result is the whole
+            # enumeration.
+            choices = opts.empty? ? [[]] : opts[0].product(*opts[1..])
           end
 
           yielder.yield(result)

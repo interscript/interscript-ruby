@@ -51,7 +51,14 @@ module Interscript
       Interscript::DSL.parse(map_name)
     end
 
-    def load(system_code, maps = {}, compiler: Interscript::Interpreter)
+    # The engine an omitted `compiler:` selects: the native engine, which
+    # hands a map to the Regexp executor (Interscript::Interpreter) when it
+    # cannot serve it — see Interscript::NativeEngine.
+    def default_compiler
+      Interscript::NativeEngine
+    end
+
+    def load(system_code, maps = {}, compiler: default_compiler)
       maps[[system_code, compiler.name]] ||= compiler.call(system_code)
     end
 
@@ -61,8 +68,7 @@ module Interscript
     # `languages`, activating the matching `when`-guarded rules. A
     # selection outside the declaration (or no selection) leaves every
     # guard inert (spec §5.1).
-    def transliterate(system_code, string, maps = {}, compiler: Interscript::Interpreter, language: nil)
-      # The current best implementation is Interpreter
+    def transliterate(system_code, string, maps = {}, compiler: default_compiler, language: nil)
       compiled = load(system_code, maps, compiler: compiler)
       if language.nil?
         compiled.call(string)
@@ -70,7 +76,7 @@ module Interscript
         compiled.call(string, language: language)
       else
         raise ArgumentError,
-          "language selection is only supported by Interscript::Interpreter and Interscript::WasmEngine, not #{compiler}"
+          "language selection is only supported by engines that include Interscript::LanguageAware, not #{compiler}"
       end
     end
 
@@ -79,7 +85,7 @@ module Interscript
       load(system_code, maps).call(string, each: true, &block)
     end
 
-    def transliterate_file(system_code, input_file, output_file, maps = {}, compiler: Interscript::Interpreter)
+    def transliterate_file(system_code, input_file, output_file, maps = {}, compiler: default_compiler)
       input = File.read(input_file)
       output = transliterate(system_code, input, maps, compiler: compiler)
 
