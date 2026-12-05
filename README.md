@@ -64,8 +64,10 @@ https://github.com/interscript/interscript-rs[extension built with
 magnus] (rb-sys) — no WebAssembly layer, one extension call per
 operation. Loads the corpus 8x faster than the Regexp executor and
 replays the golden capture 169x faster at half the memory; see
-link:docs/native-engine.md[docs/native-engine.md]. Opt-in, and the
-`interscript-native` gem is a soft dependency (interscript-ruby#892):
+link:docs/native-engine.md[docs/native-engine.md]. Opt-in
+(interscript-ruby#892). The engine is part of this gem
+(`ext/interscript_native`): precompiled in the platform gems for Linux,
+macOS and Windows, compiled on a source install — which needs Rust:
 
 [source,ruby]
 ----

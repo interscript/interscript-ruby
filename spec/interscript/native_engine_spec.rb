@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # The native engine behind the Compiler contract (interscript-ruby#892).
-# Skipped when the extension is not installed (it is not on rubygems yet —
-# interscript/interscript-rs#66).
+# Skipped when the engine is not built: a checkout without `rake compile`, an
+# engine that cannot load it, or INTERSCRIPT_NATIVE=0 at install time.
 
 require "interscript"
 
