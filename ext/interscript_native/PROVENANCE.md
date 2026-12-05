@@ -1,9 +1,10 @@
 # PROVENANCE — the native engine's crate
 
 `ext/interscript_native` is the gem's native engine: a magnus binding over the
-interscript-rs core, loaded by `Interscript::NativeEngine`. The engine is not
-vendored — it is the `interscript` crate, a cargo dependency of the extension
-pinned to a commit in `Cargo.toml` and locked in the repository's `Cargo.lock`.
+interscript-rs core, the gem's default engine (`Interscript::NativeEngine`).
+The engine is not vendored — it is the `interscript` crate from crates.io, a
+cargo dependency of the extension required in `Cargo.toml` and locked in the
+repository's `Cargo.lock`.
 It is the SAME engine the `iscrs` CLI, the npm `@interscript/engine-wasm`
 package and the vendored `engine_capi.wasm` run — there is no second engine
 and no Ruby transliteration logic behind it.
@@ -11,21 +12,21 @@ and no Ruby transliteration logic behind it.
 | | |
 | --- | --- |
 | source repository | `https://github.com/interscript/interscript-rs` |
-| source commit | `ca43a3fc07dc88ac6fb77af906a4362a61e66981` |
-| crate version (`Interscript::NativeEngine.version`) | `0.4.2` |
+| crate version (`Interscript::NativeEngine.version`) | `0.4.3` |
+| source commit | `6b346e5` (the `Release 0.4.3` commit the crate was published from) |
 | engine features | none (`default-features = false`, as the wasm module builds it) |
 | engine dependencies | the engine's own `Cargo.lock` at that commit (`rake native:lock_check`) |
 | declared in | `ext/interscript_native/Cargo.toml`, locked in `Cargo.lock` |
 
-`spec/native_engine_packaging_spec.rb` pins the commit named here to the one
+`spec/native_engine_packaging_spec.rb` pins the version named here to the one
 in the manifest, so the two cannot drift apart unnoticed.
 
-## Why a commit, not a crates.io version
+## Why 0.4.3
 
-crates.io carries `interscript` 0.4.2, which predates the engine API this
-binding calls (`Engine::info`/`MapInfo`, `map_dependencies`,
-`run_map_tests`). A crate release that carries them replaces the `git`
-dependency with a version requirement.
+0.4.2 predates the engine API this binding calls (`Engine::info`/`MapInfo`,
+`map_dependencies`, `run_map_tests`); 0.4.3 is the first release that
+carries them. An engine bump is a version change here, a reseed, a parity
+run — never a `cargo update`.
 
 ## Why the lock is seeded, not resolved
 
@@ -36,16 +37,17 @@ is therefore seeded from the engine's own lock, and `rake native:lock_check`
 fails when the engine's runtime dependencies are not the versions the
 engine's lock builds.
 
-## Bumping the pin
+## Bumping the engine
 
-Bumping the commit is an owner decision: it changes the engine every
-`Interscript::NativeEngine` call runs (`lib/interscript/wasm/PROVENANCE.md`
+Bumping the version is an owner decision: it changes the engine every
+`Interscript.transliterate` call runs (`lib/interscript/wasm/PROVENANCE.md`
 holds the same rule for the wasm module).
 
 ```sh
-# ext/interscript_native/Cargo.toml: the new rev
+# ext/interscript_native/Cargo.toml: the new version
 bundle exec rake native:lock_seed     # the engine's versions, the extension's packages
 bundle exec rake native:lock_check
+PARITY_FULL=1 bundle exec rspec spec/native_engine_parity_spec.rb
 ```
 
 A new lock is reviewed like code: `git diff Cargo.lock`.

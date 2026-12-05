@@ -1,56 +1,118 @@
 # frozen_string_literal: true
 
 # The native engine: the interscript-rs core as this gem's own extension
-# (ext/interscript_native, the magnus binding; interscript-ruby#892).
+# (ext/interscript_native, the magnus binding; interscript-ruby#892), and
+# the gem's default engine (ruby#893).
 #
-# Opt-in until it becomes the default (ruby#893):
+#   Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица")
+#   # => "Kirillica"
 #
-#   Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
-#     compiler: Interscript::NativeEngine)
+# Native when it can, the Regexp executor (Interscript::Interpreter) when it
+# cannot — the routing the TypeScript runtime gives its host:
+#
+# - the extension is absent: an engine that cannot carry it (JRuby,
+#   TruffleRuby), INTERSCRIPT_NATIVE=0 at install time, a checkout that has
+#   not run `rake compile`;
+# - a map or its dependency closure does not load natively: a legacy .imp
+#   map, a construct the core does not cover (an ML funcall);
+# - a name the engine cannot locate: a reversed map name (Latn-Cyrl for a
+#   Cyrl-Latn map), which the Ruby DSL serves;
+# - `each: true` (enumerating alternatives), which is not an engine surface.
+#
+# A compiled engine tells which of the two serves it (#native?,
+# #fallback_reason). `strict` switches the routing off: what the engine
+# cannot do raises, so the parity gate cannot be passed by a fallback.
 #
 # One process-wide engine holds the loaded maps; a call is one extension
 # call. There is no transliteration logic in this class — the loader only
 # finds sources and walks closures, the engine does the rest.
-begin
-  require "interscript_native"
-rescue LoadError => e
-  raise LoadError,
-    "Interscript::NativeEngine needs the gem's native engine, and this " \
-    "installation does not have it: it is skipped on engines that cannot " \
-    "load it and when INTERSCRIPT_NATIVE=0 is set at install time. " \
-    "Reinstall without that, or use Interscript::Interpreter. " \
-    "See docs/native-engine.md. (#{e.message})"
-end
-
 class Interscript::NativeEngine < Interscript::Compiler
   include Interscript::LanguageAware
 
-  # The process-wide engine: one instance per process holds the maps.
-  def self.engine
-    @engine ||= InterscriptNative::Engine.new
-  end
+  # With the routing off, what the engine cannot do raises.
+  class << self
+    attr_accessor :strict
 
-  # Drop the process-wide engine (and every loaded map with it). For tests,
-  # and after the load path or the map set changes at runtime.
-  def self.reset_engine!
-    @engine = nil
-  end
+    # Whether the gem's native engine can be loaded in this process.
+    def available?
+      return @available if defined?(@available)
 
-  # The crate version that built the extension.
-  def self.version
-    InterscriptNative.version
-  end
-
-  # Compiler interface: a map NAME (or a "a|b" composition) compiles to an
-  # engine over the map's dependency closure. A Ruby document node cannot
-  # be loaded — the engine takes ISC source text.
-  def self.call(map_name)
-    unless String === map_name
-      raise Interscript::SystemConversionError,
-        "the native engine loads ISC sources by map name, not #{map_name.class} nodes"
+      @available = begin
+        require "interscript_native"
+        true
+      rescue LoadError
+        false
+      end
     end
 
-    new.compile(map_name)
+    # The process-wide engine: one instance per process holds the maps.
+    def engine
+      @engine ||= InterscriptNative::Engine.new
+    end
+
+    # Drop the process-wide engine (and every loaded map with it). For tests,
+    # and after the load path or the map set changes at runtime.
+    def reset_engine!
+      @engine = nil
+    end
+
+    # The engine crate's version; nil when the extension is absent.
+    def version
+      InterscriptNative.version if available?
+    end
+
+    # Compiler interface: a map NAME (or a "a|b" composition) compiles to an
+    # engine over the map's dependency closure. A Ruby document node cannot
+    # be loaded — the engine takes ISC source text.
+    def call(map_name)
+      unless String === map_name
+        raise Interscript::SystemConversionError,
+          "the native engine loads ISC sources by map name, not #{map_name.class} nodes"
+      end
+
+      return new.compile(map_name) if strict
+
+      new.compile_with_routing(map_name)
+    end
+  end
+
+  # Whether the native engine serves this map (false: the Regexp executor
+  # does — see #fallback_reason).
+  def native?
+    @fallback.nil?
+  end
+
+  # Why the Regexp executor serves this map; nil when the engine is native.
+  attr_reader :fallback_reason
+
+  # Transliterate `str` through the map: stage `main` by default, no
+  # language selection unless `language:` names one (ISC-WF-1 W3).
+  def call(str, stage = :main, each: false, language: nil, &block)
+    if @fallback
+      return @fallback.call(str, stage, each: each, language: language, &block)
+    end
+
+    if each
+      if self.class.strict
+        raise Interscript::SystemConversionError,
+          "the native engine does not enumerate alternatives (each:); use Interscript::Interpreter"
+      end
+      fall_back!("each: true (enumerating alternatives) is not a native engine surface")
+      return @fallback.call(str, stage, each: each, language: language, &block)
+    end
+
+    text = utf8(str)
+    if @map_names.length == 1
+      transliterate(@map_names.first, text, stage, language)
+    else
+      compose(text, stage)
+    end
+  rescue => e
+    # Matched by name, not by a rescue clause's constant: the extension may
+    # be absent, and then the binding's classes do not exist to be named.
+    raise unless e.class.name.start_with?("InterscriptNative::")
+
+    raise wrap_error(e)
   end
 
   # Load every map of the closure that is not loaded yet, dependencies
@@ -63,50 +125,66 @@ class Interscript::NativeEngine < Interscript::Compiler
     self
   end
 
-  # Transliterate `str` through the map: stage `main` by default, no
-  # language selection unless `language:` names one (ISC-WF-1 W3).
-  #
-  # `each: true` (the `transliterate_each` enumeration of alternatives) is
-  # not an engine surface: it stays on the Regexp executor.
-  def call(str, stage = :main, each: false, language: nil)
-    if each
-      raise Interscript::SystemConversionError,
-        "the native engine does not enumerate alternatives (each:); use Interscript::Interpreter"
+  # Native when the map's closure loads, the Regexp executor otherwise.
+  # A name the engine cannot locate goes there too: a reversed map name
+  # (Latn-Cyrl for a Cyrl-Latn map) is served by the Ruby DSL, which raises
+  # the same error for a name that exists in neither direction.
+  def compile_with_routing(map_name)
+    @map_names = map_name.split("|").map(&:strip)
+
+    unless self.class.available?
+      fall_back!("the gem's native engine is not loaded in this process")
+      return self
     end
 
-    text = utf8(str)
-    if @map_names.length == 1
-      transliterate(@map_names.first, text, stage, language)
-    else
-      compose(text, stage)
-    end
+    compile(map_name)
+  rescue Interscript::SystemConversionError, Interscript::MapNotFoundError => e
+    fall_back!(e.message)
+    self
   end
 
   # The engine's MapInfo of the map (name, system_code, stages, rulesets,
   # dependencies, languages, tests) as a Hash.
   def map_info
+    native_only!(:map_info)
     self.class.engine.info(@map_names.last)
   end
 
   # The stages `transliterate_stage` accepts.
   def stage_names
-    map_info["stages"]
+    native_only!(:stage_names)
+    self.class.engine.info(@map_names.last)["stages"]
   end
 
   # The dependency documents the engine resolved the map against.
   def map_dependencies
-    map_info["dependencies"]
+    native_only!(:map_dependencies)
+    self.class.engine.info(@map_names.last)["dependencies"]
   end
 
   # The map's own embedded tests as the engine's report
   # ({"passed" => n, "failed" => n, "failures" => [...]}).
   def run_map_tests
+    native_only!(:run_map_tests)
     self.class.engine.run_map_tests(@map_names.first)
   end
 
   private
 
-  # Load `map_name` and its transitive dependencies, dependencies first.
+  # Hand the map to the Regexp executor, and remember why.
+  def fall_back!(reason)
+    @fallback_reason = reason
+    @fallback = Interscript::Interpreter.call(@map_names.join("|"))
+  end
+
+  def native_only!(surface)
+    return if native?
+
+    raise Interscript::MapLogicError,
+      "#{surface} is a native engine surface; #{@map_names.join("|")} is served by " \
+      "the Regexp executor (#{fallback_reason})"
+  end
+
   def load_closure(name, chain = [])
     return if self.class.engine.has_map?(name)
 
@@ -130,12 +208,22 @@ class Interscript::NativeEngine < Interscript::Compiler
 
     begin
       self.class.engine.load_map(name, source)
-    rescue InterscriptNative::ParseError, InterscriptNative::UnsupportedError => e
-      raise Interscript::SystemConversionError, e.message
-    rescue InterscriptNative::MapNotFoundError => e
-      raise Interscript::MapNotFoundError, e.message
-    rescue InterscriptNative::DependencyCycleError, InterscriptNative::Error => e
-      raise Interscript::MapLogicError, e.message
+    rescue InterscriptNative::Error => e
+      raise wrap_error(e)
+    end
+  end
+
+  # The binding's typed errors become the gem's. Its messages for the
+  # logic/model/io kinds restate the class; the Ruby class says it already.
+  def wrap_error(error)
+    message = error.message.sub(/\A(map logic|model|io) error: /, "")
+    case error
+    when InterscriptNative::ParseError, InterscriptNative::UnsupportedError
+      Interscript::SystemConversionError.new(message)
+    when InterscriptNative::MapNotFoundError
+      Interscript::MapNotFoundError.new(message)
+    else
+      Interscript::MapLogicError.new(message)
     end
   end
 

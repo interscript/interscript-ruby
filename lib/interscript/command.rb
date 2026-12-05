@@ -15,12 +15,13 @@ module Interscript
     def translit(input)
       compiler = if options[:compiler]
         name = options[:compiler].split("::").last
-        # An engine autoloaded by Interscript (Interpreter, WasmEngine) needs
-        # no require; a compiler variant lives under interscript/compiler/.
+        # An engine autoloaded by Interscript (NativeEngine, Interpreter,
+        # WasmEngine) needs no require; a compiler variant lives under
+        # interscript/compiler/.
         require "interscript/compiler/#{name.downcase}" unless Interscript.const_defined?(name.to_sym, false)
         Object.const_get(options[:compiler])
       else
-        Interscript::Interpreter
+        Interscript.default_compiler
       end
 
       if options[:output]

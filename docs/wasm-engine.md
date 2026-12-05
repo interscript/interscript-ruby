@@ -1,5 +1,11 @@
 # The wasm engine (`Interscript::WasmEngine`)
 
+> **Deprecated (interscript-ruby#893).** The gem's native engine
+> (`Interscript::NativeEngine`) is the default and made this engine
+> redundant: it warns when selected and is removed in the next major
+> release. The `.wasm` module stays the artifact for the other hosts
+> (Python, Node/browser, the Cloudflare worker).
+
 `Interscript::WasmEngine` runs the [interscript-rs](https://github.com/interscript/interscript-rs)
 map engine in-process: the crate's C ABI (`src/capi.rs`) compiled to
 WebAssembly (`engine_capi.wasm`, vendored in this gem), embedded through
@@ -18,9 +24,10 @@ On the CLI: `interscript <file> -s <map> -c Interscript::WasmEngine`.
 
 ## Status
 
-Opt-in. The default engine is still the compiled-Regexp executor
-(`Interscript::Interpreter`); the wasm engine becomes the default only after
-the full parity gate below is byte-exact (interscript-ruby#886).
+Deprecated. The owner's decision (2026-12-04) is that Ruby reaches the same
+engine natively; `Interscript::NativeEngine` is the gem's default
+(interscript-ruby#893). This engine is kept for the deprecation window and
+removed in the next major release — the version is the owner's call.
 
 ## What it covers
 

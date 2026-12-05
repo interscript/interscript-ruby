@@ -13,8 +13,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 magnus = "0.9"
-# The engine, at an interscript-rs commit (PROVENANCE.md beside this file;
-# Cargo.lock pins it). crates.io 0.4.2 predates the engine API this binding
-# calls, so the pin is a commit until the next crate release. The engine
-# alone, as the wasm module builds it: `ml` and `fetch` are CLI-only.
-interscript_rs = { git = "https://github.com/interscript/interscript-rs", rev = "ca43a3fc07dc88ac6fb77af906a4362a61e66981", package = "interscript", default-features = false }
+# The engine from crates.io (PROVENANCE.md beside this file; Cargo.lock
+# pins the exact version and everything it compiles with). The engine alone,
+# as the wasm module builds it: `ml` and `fetch` are CLI-only.
+interscript_rs = { version = "0.4.3", package = "interscript", default-features = false }

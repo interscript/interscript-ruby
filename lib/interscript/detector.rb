@@ -15,7 +15,7 @@ class Interscript::Detector
   attr_accessor :multiple
 
   def initialize
-    @compiler = Interscript::Interpreter
+    @compiler = Interscript.default_compiler
     @distance_computer = DistanceComputer::Levenshtein
     @map_pattern = "*"
 

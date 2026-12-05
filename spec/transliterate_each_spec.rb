@@ -22,4 +22,10 @@ RSpec.describe "Interscript#transliterate_each" do
   #
   #   expect(s.("X", each: true).to_a).to eq(%w[x x x a b c d d d])
   # end
+
+  it "yields the one result when no rule offers an alternative" do
+    outs = []
+    Interscript.transliterate_each("bgnpcgn-ukr-Cyrl-Latn-2019", "Антон") { |out| outs << out }
+    expect(outs).to eq(["Anton"])
+  end
 end

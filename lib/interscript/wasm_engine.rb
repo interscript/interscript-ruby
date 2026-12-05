@@ -24,6 +24,16 @@ class Interscript::WasmEngine < Interscript::Compiler
     @runtime ||= Interscript::Wasm::Runtime.new
   end
 
+  # Whether this process has already been told the engine is deprecated.
+  def self.deprecation_warned?
+    @deprecation_warned ? true : false
+  end
+
+  def self.warn_deprecation
+    @deprecation_warned = true
+    warn DEPRECATION
+  end
+
   # Drop the process-wide runtime (and every loaded map with it). For
   # tests, and after the load path or the map set changes at runtime.
   def self.reset_runtime!
@@ -31,10 +41,14 @@ class Interscript::WasmEngine < Interscript::Compiler
     @runtime = nil
   end
 
-  # Compiler interface: a map NAME (or a "a|b" composition) compiles to an
-  # engine over the map's dependency closure. A Ruby document node cannot
-  # be loaded — the engine takes ISC source text.
+  # Deprecated (ruby#893): the native engine is the gem's default, and
+  # this engine is removed in the next major release.
+  DEPRECATION = "Interscript::WasmEngine is deprecated and is removed in the next major " \
+    "release; the gem's native engine (Interscript::NativeEngine) is the default."
+
   def self.call(map_name)
+    warn_deprecation unless @deprecation_warned
+
     unless String === map_name
       raise Interscript::SystemConversionError,
         "the wasm engine loads ISC sources by map name, not #{map_name.class} nodes"

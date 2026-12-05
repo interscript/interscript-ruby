@@ -29,11 +29,11 @@ RSpec.describe "the native engine's packaging" do
     expect(spec.files.grep(/\.(so|bundle|dylib|dll)\z/)).to be_empty
   end
 
-  it "pins the engine to the commit PROVENANCE.md records" do
+  it "requires the engine at the version PROVENANCE.md records" do
     manifest = File.read(File.join(root, "ext/interscript_native/Cargo.toml"))
     provenance = File.read(File.join(root, "ext/interscript_native/PROVENANCE.md"))
-    rev = manifest[/rev = "([0-9a-f]{40})"/, 1]
-    expect(rev).to be_a(String)
-    expect(provenance).to include(rev)
+    version = manifest[/interscript_rs = \{ version = "([^"]+)"/, 1]
+    expect(version).to be_a(String)
+    expect(provenance).to include("`#{version}`")
   end
 end

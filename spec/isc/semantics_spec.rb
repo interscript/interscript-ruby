@@ -137,9 +137,19 @@ RSpec.describe "ISC semantics — contexts, maybe, capture" do
   # (rs parity), the deterministic parallel sort no longer crashes with
   # NoMethodError and the megaregexp fallback surfaces the named
   # SystemConversionError for ref templates.
-  it "rules: capture with a ref template in parallel fails loud and named (WO18 G1)" do
+  it "rules: capture with a ref template in parallel runs on the native engine (WO18 G1)" do
+    # The Regexp executor cannot express it (next example); the gem's default
+    # engine can.
+    skip "the native engine is not built" unless Interscript::NativeEngine.available?
+
     with_map("tst-cappar-1.isc", context_map(15, 'from capture(any("0".."9")) to ref(1)')) do
-      expect { Interscript.transliterate("tst-cappar-1", "5") }
+      expect(Interscript.transliterate("tst-cappar-1", "5")).to eq("5")
+    end
+  end
+
+  it "rules: capture with a ref template in parallel fails loud and named on the Regexp executor (WO18 G1)" do
+    with_map("tst-cappar-1.isc", context_map(15, 'from capture(any("0".."9")) to ref(1)')) do
+      expect { Interscript.transliterate("tst-cappar-1", "5", compiler: Interscript::Interpreter) }
         .to raise_error(Interscript::SystemConversionError, /Can't use CaptureRef in parallel mode/)
     end
   end
@@ -242,7 +252,7 @@ RSpec.describe "ISC semantics — run and to-directives" do
     end
   end
 
-  it "rules: the to upcase directive is unimplemented in the ISC interpreter (WO80)" do
+  it "rules: the to upcase directive is unimplemented in the Regexp executor (WO80)" do
     # The corpus's rus map exercises `to upcase` via the legacy path; the
     # ISC executor raises on the directive for both literal and any-class
     # froms. IS-1 v2 must either specify the directive or scope it out
@@ -259,7 +269,7 @@ RSpec.describe "ISC semantics — run and to-directives" do
         stage main { parallel { sub { from any("a".."c") to upcase } } }
       }
     ISC
-      expect { Interscript.transliterate("tst-up-1", "abc") }
+      expect { Interscript.transliterate("tst-up-1", "abc", compiler: Interscript::Interpreter) }
         .to raise_error(NoMethodError, /nth_string/)
     end
   end
