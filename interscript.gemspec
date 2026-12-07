@@ -48,7 +48,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "thor"
   spec.add_dependency "interscript-maps", "~> 3.0"
   spec.add_dependency "text"
-  spec.add_dependency "parsanol", ">= 1.5.1", "< 2"
+  spec.add_dependency "parsanol", "~> 1.7"
   # ext/interscript_native/extconf.rb builds through rb_sys/mkmf: a source
   # install resolves it before compiling (the platform gems carry none).
   spec.add_dependency "rb_sys", "~> 0.9.130"
