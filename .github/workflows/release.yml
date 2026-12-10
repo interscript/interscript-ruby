@@ -132,7 +132,7 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: gem-${{ matrix.platform }}
           path: pkg/
@@ -162,7 +162,7 @@ jobs:
             os: ubuntu-24.04-arm
             docker_platform: linux/arm64
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: gem-${{ matrix.platform }}
           path: pkg/
@@ -232,7 +232,7 @@ jobs:
         # skip them here (the CI matrix covers them)
         run: SKIP_JS=1 SKIP_PYTHON=1 bundle exec rake
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: gem-*
           path: pkg/
