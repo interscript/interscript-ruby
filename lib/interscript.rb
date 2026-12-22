@@ -30,8 +30,26 @@ module Interscript
   module LanguageAware; end
 
   class << self
+    # Per-Ractor memoisation for values a Ractor cannot share: a Ractor
+    # cannot read a module ivar that holds an unshareable object
+    # (Ractor::IsolationError), so each Ractor keeps its own in Ractor-local
+    # storage (the main Ractor included). The native engine and the parse
+    # caches live here.
+    def ractor_local(key)
+      value = Ractor.current[key]
+      return value unless value.nil?
+
+      Ractor.current[key] = yield
+    end
+    private :ractor_local
+
+    # The gem-derived lookups (map gems, locations, aliases) are computed
+    # once on the main Ractor and frozen Ractor-shareable: a Ractor cannot
+    # call into rubygems (Gem::Specification memoises in class ivars), but
+    # it can read a frozen shared value. They are built eagerly at the
+    # bottom of this file, before any Ractor can exist.
     def load_path
-      @load_path ||= [".", *Interscript.map_locations]
+      ractor_local(:interscript_load_path) { [".", *Interscript.map_locations] }
     end
 
     def locate map_name
@@ -128,34 +146,42 @@ module Interscript
     end
 
     def map_gems
-      @map_gems ||= locate_map_gems_yaml.map do |i|
-        [i, YAML.load_file(i)]
-      end.to_h
+      @map_gems ||= Ractor.make_shareable(
+        locate_map_gems_yaml.map do |i|
+          [i, YAML.load_file(i)]
+        end.to_h
+      )
     end
 
     def map_locations
-      @map_locations ||= map_gems.map do |i, v|
-        paths = v["paths"].dup
-        paths += v["staging"] if ENV["INTERSCRIPT_STAGING"] && v["staging"]
+      @map_locations ||= Ractor.make_shareable(
+        map_gems.map do |i, v|
+          paths = v["paths"].dup
+          paths += v["staging"] if ENV["INTERSCRIPT_STAGING"] && v["staging"]
 
-        paths.map do |j|
-          File.expand_path(j, File.dirname(i))
-        end
-      end.flatten
+          paths.map do |j|
+            File.expand_path(j, File.dirname(i))
+          end
+        end.flatten
+      )
     end
 
     def secryst_index_locations
-      @secryst_index_locations ||= map_gems.map do |i, v|
-        v["secryst-models"]
-      end.compact.flatten
+      @secryst_index_locations ||= Ractor.make_shareable(
+        map_gems.map do |i, v|
+          v["secryst-models"]
+        end.compact.flatten
+      )
     end
 
     def rababa_configs
-      @rababa_configs ||= map_gems.map do |i, v|
-        v["rababa-configs"]
-      end.compact.inject({}) do |a, b|
-        a.merge(b)
-      end
+      @rababa_configs ||= Ractor.make_shareable(
+        map_gems.map do |i, v|
+          v["rababa-configs"]
+        end.compact.inject({}) do |a, b|
+          a.merge(b)
+        end
+      )
     end
 
     # This code is borrowed from Secryst and should end up in Rababa, but for now,
@@ -202,17 +228,17 @@ module Interscript
     end
 
     def map_aliases
-      return @map_aliases if @map_aliases
-
-      @map_aliases = {}
-      map_gems.each do |i, v|
-        (v["aliases"] || {}).each do |code, value|
-          value.each do |al, map|
-            @map_aliases[al] = map["alias_to"]
+      @map_aliases ||= Ractor.make_shareable(
+        {}.tap do |aliases|
+          map_gems.each do |i, v|
+            (v["aliases"] || {}).each do |code, value|
+              value.each do |al, map|
+                aliases[al] = map["alias_to"]
+              end
+            end
           end
         end
-      end
-      @map_aliases
+      )
     end
 
     # List all possible maps to use
@@ -236,12 +262,20 @@ module Interscript
       basename ? picked.map { |j| File.basename(j, ".*") } : picked
     end
 
+    # The host platform name (`Gem::Platform.local.os`) used by the `skip`
+    # directive. Built on the main Ractor at load (see the bottom of this
+    # file) and frozen: Gem::Platform.local memoises in a class ivar a
+    # Ractor cannot read.
+    def platform_os
+      @platform_os ||= Gem::Platform.local.os.freeze
+    end
+
     # Removes the excluded maps for a given compiler and RUBY_PLATFORM.
     # To be used by tests
     # and builders. It uses the `skip` directive in interscript-maps.yaml
     def exclude_maps(maps, compiler:, platform: true)
       map_gems.each do |i, v|
-        [compiler.name, (Gem::Platform.local.os if platform)].compact.each do |name|
+        [compiler.name, (platform_os if platform)].compact.each do |name|
           skips = v.dig("skip", name) || []
           skips.each do |skip|
             skip_re = /#{Regexp.escape(skip).gsub("\\*", ".*?")}/
@@ -251,5 +285,54 @@ module Interscript
       end
       maps
     end
+  end
+end
+
+# Build and Ractor-share the gem-derived lookups now, on the main Ractor,
+# while rubygems is usable: a Ractor cannot call into rubygems
+# (Gem::Specification memoises in class ivars), so every Ractor reads
+# these frozen shared values afterwards.
+if defined?(Gem::Specification)
+  Interscript.map_gems
+  Interscript.map_locations
+  Interscript.secryst_index_locations
+  Interscript.rababa_configs
+  Interscript.map_aliases
+  Interscript.platform_os
+end
+
+# Load the native extension now, on the main Ractor — the gem's default
+# engine. A Ractor on Ruby 3.3 cannot load it itself; once loaded, every
+# Ractor sees it through the InterscriptNative constant.
+Interscript::NativeEngine.available?
+
+# Ruby 3.3 cannot autoload (or require) from a non-main Ractor. Resolve the
+# core autoloads a Ractor may reach here, on the main Ractor. The ISC
+# parser subtree stays lazy (a Ractor refuses its parse, and loading it
+# costs seconds) and the opt-in ML layer is not preloaded.
+if RUBY_VERSION.start_with?("3.3.")
+  preload = lambda do |mod|
+    return unless mod.is_a?(Module)
+
+    mod.constants(false).each do |name|
+      next unless mod.autoload?(name)
+
+      preload.call(mod.const_get(name))
+    end
+  end
+
+  # Compiler::Javascript/Python/Ruby/JsonIR are optional (mini_racer,
+  # pycall): resolve Compiler alone, never its children.
+  Interscript.const_get(:Compiler)
+
+  %i[NativeEngine Interpreter DSL Node Stdlib Detector WasmEngine].each do |name|
+    preload.call(Interscript.const_get(name))
+  end
+
+  begin
+    require "wasmtime"
+    preload.call(Interscript.const_get(:Wasm))
+  rescue LoadError
+    # the wasm engine is opt-in and needs wasmtime; nothing to preload
   end
 end

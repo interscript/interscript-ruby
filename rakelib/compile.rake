@@ -13,7 +13,9 @@ if cargo_on_path
   ENV["RAKE_EXTENSION_TASK_NO_NATIVE"] = "true" if ENV["RUBY_TARGET"]
 
   class NativeGemExtensionTask < RbSys::ExtensionTask
-    def define_compile_tasks(for_platform = nil, ruby_ver = RUBY_VERSION)
+    # rake-compiler passes (for_platform, ruby_ver) and, since 1.3.4, the
+    # rbconfig file path as a third argument.
+    def define_compile_tasks(for_platform = nil, ruby_ver = RUBY_VERSION, *_rest)
       super unless for_platform.nil? && ENV["RUBY_TARGET"]
     end
   end

@@ -15,7 +15,8 @@ module Interscript
   # (`compiler: Interscript::WasmEngine`).
   module Wasm
     # The vendored module. Shipped in the gem (see PROVENANCE.md next to it).
-    MODULE_PATH = File.expand_path("wasm/engine_capi.wasm", __dir__)
+    # Frozen: a constant read from a non-main Ractor must be shareable.
+    MODULE_PATH = File.expand_path("wasm/engine_capi.wasm", __dir__).freeze
 
     # A call on a runtime whose engine handle was released (#close).
     class ClosedError < StandardError; end

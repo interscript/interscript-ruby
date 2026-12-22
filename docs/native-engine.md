@@ -132,12 +132,38 @@ corpus 8× faster, replays 169× faster and holds half the memory.
 `var-ara-Arab-Arab-rababa` (an ML funcall map) loads in neither engine —
 it is routed to the Regexp executor.
 
+## Ractors
+
+The binding is declared Ractor-safe (`rb_ext_ractor_safe` in the
+extension's init) and holds no process-global mutable state.
+`Interscript::NativeEngine` keeps the engine in Ractor-local storage: every
+Ractor gets its own engine and loaded-map set, load path and parse caches —
+the gem-derived lookups (map gems, locations, aliases) are frozen
+Ractor-shareable values built on the main Ractor at load. Concurrent
+Ractors transliterate independently, through the same public API
+(`Ractor#take` on Ruby 3.x, `Ractor#value` on Ruby 4.0+).
+
+The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a map that
+needs the fallback from an ISC source — a reversed map name, `each:`
+enumeration — raises `Interscript::SystemConversionError` in a non-main
+Ractor. Legacy `.imp` maps (Ruby DSL, no parsanol) run in a Ractor.
+`spec/interscript/ractor_spec.rb` covers all of this.
+
+On Ruby 3.3 a Ractor cannot autoload or `require`: `require "interscript"`
+loads the native extension and resolves the core autoloads (Compiler,
+NativeEngine, Interpreter, DSL, Node, Stdlib, Detector, WasmEngine, and
+Wasm when wasmtime is installed) on the main Ractor — the ISC parser
+subtree, the optional compilers and the ML layer stay lazy. Ruby 3.4+ loads
+lazily as usual.
+
 ## Notes on the binding, for reviewers
 
 - `unsafe impl Send for Engine` — the engine keeps parsed documents behind
   `Rc`; magnus's typed-data bound requires `Send`, and a Ruby object is only
   reachable with the GVL held, so the impl satisfies the bound without
-  permitting cross-thread use.
+  permitting cross-thread use. The extension calls `rb_ext_ractor_safe(true)`
+  at init: a Ractor's engine lives in Ractor-local storage, so no engine
+  object is ever reached from another Ractor (see Ractors above).
 - The binding calls the Rust API directly (`interscript_rs::Engine`), not
   the C ABI — same core, two binding layers, no marshalling through bytes.
 

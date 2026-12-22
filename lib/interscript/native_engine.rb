@@ -23,9 +23,11 @@
 # #fallback_reason). `strict` switches the routing off: what the engine
 # cannot do raises, so the parity gate cannot be passed by a fallback.
 #
-# One process-wide engine holds the loaded maps; a call is one extension
-# call. There is no transliteration logic in this class — the loader only
-# finds sources and walks closures, the engine does the rest.
+# One engine per Ractor holds that Ractor's loaded maps; a call is one
+# extension call. There is no transliteration logic in this class — the
+# loader only finds sources and walks closures, the engine does the rest.
+# The extension declares itself Ractor-safe (ext/interscript_native/src/lib.rs),
+# and a Ractor's engine is never shared with another Ractor.
 class Interscript::NativeEngine < Interscript::Compiler
   include Interscript::LanguageAware
 
@@ -33,27 +35,42 @@ class Interscript::NativeEngine < Interscript::Compiler
   class << self
     attr_accessor :strict
 
-    # Whether the gem's native engine can be loaded in this process.
+    # Per-Ractor state lives in Ractor-local storage: a Ractor cannot read
+    # a class ivar that holds an unshareable object (Ractor::IsolationError),
+    # and an engine belongs to one Ractor at a time.
+
+    # Whether the gem's native engine can be loaded in this process. The
+    # extension is loaded on the main Ractor (lib/interscript.rb preloads
+    # it at require): a non-main Ractor cannot require on Ruby 3.3, and
+    # finds it loaded through the constant.
     def available?
-      return @available if defined?(@available)
+      cached = Ractor.current[:interscript_native_available]
+      return cached unless cached.nil?
 
-      @available = begin
-        require "interscript_native"
-        true
-      rescue LoadError
-        false
-      end
+      Ractor.current[:interscript_native_available] =
+        if defined?(InterscriptNative)
+          true
+        elsif Ractor.current.equal?(Ractor.main)
+          begin
+            require "interscript_native"
+            true
+          rescue LoadError
+            false
+          end
+        else
+          false
+        end
     end
 
-    # The process-wide engine: one instance per process holds the maps.
+    # The Ractor's engine: one instance per Ractor holds the maps.
     def engine
-      @engine ||= InterscriptNative::Engine.new
+      Ractor.current[:interscript_native_engine] ||= InterscriptNative::Engine.new
     end
 
-    # Drop the process-wide engine (and every loaded map with it). For tests,
+    # Drop this Ractor's engine (and every loaded map with it). For tests,
     # and after the load path or the map set changes at runtime.
     def reset_engine!
-      @engine = nil
+      Ractor.current[:interscript_native_engine] = nil
     end
 
     # The engine crate's version; nil when the extension is absent.

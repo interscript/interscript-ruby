@@ -23,13 +23,13 @@ class Interscript::DSL::Metadata
   STANDARD_STRING_KEYS = %i[authority_id id
     language source_script destination_script
     name creation_date adoption_date description
-    character source confirmation_date original_description]
+    character source confirmation_date original_description].freeze
 
-  STANDARD_ARRAY_KEYS = %i[notes implementation_notes original_notes url]
+  STANDARD_ARRAY_KEYS = %i[notes implementation_notes original_notes url].freeze
 
-  NONSTANDARD_KEYS = %i[special_rules]
+  NONSTANDARD_KEYS = %i[special_rules].freeze
 
-  NECESSARY_KEYS = %i[name language source_script destination_script]
+  NECESSARY_KEYS = %i[name language source_script destination_script].freeze
 
   STANDARD_STRING_KEYS.each do |sym|
     define_method sym do |stuff|

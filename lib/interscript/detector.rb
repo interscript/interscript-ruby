@@ -60,10 +60,17 @@ class Interscript::Detector
     end
   end
 
-  CACHE = {}
+  # Frozen: a constant read from a non-main Ractor must be shareable.
+  CACHE = {}.freeze
 
-  # A DistanceComputer needs to respond to #call(source, destination)
+  # A DistanceComputer needs to respond to #call(source, destination).
+  # Levenshtein is a module, not a Method object: a Method is not
+  # Ractor-shareable, and this constant is read on every Detector.new.
   module DistanceComputer
-    Levenshtein = Text::Levenshtein.method(:distance)
+    module Levenshtein
+      def self.call(source, destination)
+        Text::Levenshtein.distance(source, destination)
+      end
+    end
   end
 end
