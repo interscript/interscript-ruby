@@ -34,6 +34,18 @@ runtime (`Interscript::ML`). Project purpose and direction:
   sibling `../interscript-rs` checkout, never a copy in this repo.
   `docs/wasm-engine.md` is the user-facing contract (loader, packaging,
   memory).
+- Ractors: the native extension is Ractor-safe (`rb_ext_ractor_safe` in
+  `ext/interscript_native/src/lib.rs` init, via `rb-sys`); per-Ractor state
+  lives in `Ractor.current[...]` — engine, `available?` memo, load path,
+  DSL parse cache, Stdlib treecache, ISC artifact, wasm runtime. The
+  gem-derived lookups (`map_gems`, `map_locations`, `map_aliases`, …) are
+  frozen `Ractor.make_shareable` values built eagerly at load on the main
+  Ractor (a Ractor cannot call rubygems), and `platform_os` is captured
+  there too (`Gem::Platform.local` memoises). The Ruby Interpreter's ISC
+  parser (parsanol) is NOT Ractor-safe: `Isc::Parser.parse_with_callbacks`
+  refuses a non-main Ractor with `SystemConversionError` (reversed names,
+  `each:`, `Interscript.parse` all land there). `.imp` maps (Ruby DSL) do
+  run in a Ractor. Spec: `spec/interscript/ractor_spec.rb`.
 
 ## Laws
 

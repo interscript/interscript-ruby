@@ -169,6 +169,12 @@ fn map_dependencies(ruby: &Ruby, source: String) -> Result<RHash, Error> {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
+    // Declare the extension Ractor-safe: every method here touches only its
+    // receiver Engine (one per Ractor, never shared) or its arguments, and
+    // the crate holds no process-global mutable state. Must run before the
+    // method definitions it amends (ruby/ractor.h).
+    unsafe { rb_sys::rb_ext_ractor_safe(true) };
+
     let module = define_module("InterscriptNative")?;
     module.define_singleton_method("version", function!(version, 0))?;
     module.define_singleton_method("map_dependencies", function!(map_dependencies, 1))?;

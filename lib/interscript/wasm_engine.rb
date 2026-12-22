@@ -13,32 +13,34 @@ require "json"
 #   Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
 #     compiler: Interscript::WasmEngine)
 #
-# Maps accumulate in one process-wide runtime (loading a name replaces it),
+# Maps accumulate in one runtime per Ractor (loading a name replaces it),
 # so the second call on a map costs no parse. Introspection the engine
 # exposes rides along: {#map_info}, {#stage_names}, {#run_map_tests}.
 class Interscript::WasmEngine < Interscript::Compiler
   include Interscript::LanguageAware
 
-  # The process-wide runtime: one wasmtime store, one engine handle.
+  # The Ractor's runtime: one wasmtime store, one engine handle.
+  # Ractor-local storage: a Ractor cannot read a class ivar that holds an
+  # unshareable object.
   def self.runtime
-    @runtime ||= Interscript::Wasm::Runtime.new
+    Ractor.current[:interscript_wasm_runtime] ||= Interscript::Wasm::Runtime.new
   end
 
-  # Whether this process has already been told the engine is deprecated.
+  # Whether this Ractor has already been told the engine is deprecated.
   def self.deprecation_warned?
-    @deprecation_warned ? true : false
+    Ractor.current[:interscript_wasm_deprecation_warned] ? true : false
   end
 
   def self.warn_deprecation
-    @deprecation_warned = true
+    Ractor.current[:interscript_wasm_deprecation_warned] = true
     warn DEPRECATION
   end
 
-  # Drop the process-wide runtime (and every loaded map with it). For
-  # tests, and after the load path or the map set changes at runtime.
+  # Drop this Ractor's runtime (and every loaded map with it). For tests,
+  # and after the load path or the map set changes at runtime.
   def self.reset_runtime!
-    @runtime&.close
-    @runtime = nil
+    Ractor.current[:interscript_wasm_runtime]&.close
+    Ractor.current[:interscript_wasm_runtime] = nil
   end
 
   # Deprecated (ruby#893): the native engine is the gem's default, and
@@ -47,7 +49,7 @@ class Interscript::WasmEngine < Interscript::Compiler
     "release; the gem's native engine (Interscript::NativeEngine) is the default."
 
   def self.call(map_name)
-    warn_deprecation unless @deprecation_warned
+    warn_deprecation unless deprecation_warned?
 
     unless String === map_name
       raise Interscript::SystemConversionError,

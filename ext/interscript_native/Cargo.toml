@@ -13,6 +13,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 magnus = "0.9"
+# Raw Ruby C API (magnus leaves rb_ext_ractor_safe unbound): the init
+# declares the extension Ractor-safe with it. Same version magnus links.
+rb-sys = { version = "0.9", default-features = false }
 # The engine from crates.io (PROVENANCE.md beside this file; Cargo.lock
 # pins the exact version and everything it compiles with). The engine alone,
 # as the wasm module builds it: `ml` and `fetch` are CLI-only.

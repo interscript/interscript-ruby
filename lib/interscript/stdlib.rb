@@ -26,7 +26,12 @@ class Interscript::Stdlib
     %i[line_start line_end string_start string_end boundary non_word_boundary].include?(a)
   end
 
-  @treecache = {}
+  # The compiled-replacement tree cache is per-Ractor: a Ractor cannot read
+  # a module ivar that holds an unshareable object, so each Ractor keeps
+  # its own.
+  def self.treecache
+    Ractor.current[:interscript_stdlib_treecache] ||= {}
+  end
 
   def self.parallel_regexp_compile(subs_hash)
     # puts subs_hash.inspect
@@ -107,8 +112,8 @@ class Interscript::Stdlib
   # hash can be either a hash or a hash-like array
   def self.parallel_replace_compile_tree(hash)
     hh = hash.hash
-    if @treecache[hh]
-      tree = @treecache[hh]
+    if (tree = treecache[hh])
+      tree
     else
       tree = {}
       hash.each do |from, to|
@@ -124,7 +129,7 @@ class Interscript::Stdlib
           branch[chars.last.ord][nil] = to
         end
       end
-      @treecache[hh] = tree
+      treecache[hh] = tree
     end
   end
 

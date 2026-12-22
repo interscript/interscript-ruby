@@ -67,6 +67,26 @@ wasmtime-rb — is deprecated: the native engine made it redundant. It warns
 when selected and is removed in the next major release. Details:
 link:docs/wasm-engine.md[docs/wasm-engine.md].
 
+== Ractors
+
+The gem works in Ractors where its engines do. The native extension
+declares itself Ractor-safe and every Ractor gets its own engine, load path
+and parse caches (the gem-derived map-gem lookups are frozen and shared),
+so several Ractors can transliterate concurrently:
+
+[source,ruby]
+----
+ractors = ["Антон", "Кириллица"].map do |text|
+  Ractor.new(text) { |t| Interscript.transliterate("bgnpcgn-ukr-Cyrl-Latn-2019", t) }
+end
+# Ruby 4.0+: ractor.value; Ruby 3.x: ractor.take
+----
+
+The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a reversed
+map name, `transliterate_each` or `Interscript.parse` in a non-main Ractor
+raises `Interscript::SystemConversionError` naming the limit. Legacy `.imp`
+maps (Ruby DSL, no parsanol) run in a Ractor.
+
 == Workflow extension (ISC-WF-1)
 
 Maps can reuse rule blocks and condition rows on a language. A
