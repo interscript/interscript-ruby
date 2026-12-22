@@ -55,6 +55,20 @@ runtime (`Interscript::ML`). Project purpose and direction:
 - rakelib/compile.rake's `define_compile_tasks` override must accept a
   third argument: rake-compiler 1.3.4 passes the rbconfig file path (the
   rb-sys-dock cross build resolves current rake-compiler).
+- Ruby 4.1 (4.1.0-preview2): rb-sys 0.9.130 has no Rust stable-API impl
+  for 4.1, so the ext's rb-sys dependency enables
+  `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
+  API on 4.1). CI matrix runs 3.3, 3.4, 4.0, 4.1 (4.1 excluded on
+  windows: ruby/setup-ruby has no Windows 4.1 build); BUILD_RUBIES is
+  "3.3,3.4,4.0,4.1". The cross-gem job installs rake-compiler-dock
+  1.13.0.rc2 and passes tag 1.13.0.rc2 — rb_sys 0.9.130 pins 1.12.0,
+  whose cross-rubies map/image has no 4.1 (it sorts above 1.12.0 so
+  rb-sys-dock activates it; the 1.13.0.rc2-mri-* image is used). Drop
+  both when a stable rb_sys allows it.
+- Ruby 4.1 also needs parsanol's native ext: parsanol-ruby main pins
+  rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
+  parsanol gem on rubygems must carry that pin before the bundle builds
+  on 4.1.
 
 ## Laws
 
