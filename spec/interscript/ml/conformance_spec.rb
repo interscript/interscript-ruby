@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "interscript/ml"
 
 # The frozen-fixture contract (interscript-models/conformance/) — the
@@ -13,7 +13,7 @@ RSpec.describe "frozen conformance fixtures" do
   end
 
   it "reproduces the vectors byte-exactly (single-row-greedy)" do
-    vectors = JSON.parse(File.read(ENV["CONFORMANCE_VECTORS"]))
+    vectors = Yeptris::JSON.load(File.read(ENV["CONFORMANCE_VECTORS"]))
     expect(vectors["decode"]["mode"]).to eq("single-row-greedy")
     model = Interscript::ML::Translator.new(model_file: ENV["SECRYST_E2E_ZIP"])
     failures = []

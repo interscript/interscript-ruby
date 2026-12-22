@@ -2,7 +2,7 @@
 
 require "digest"
 require "tmpdir"
-require "json"
+require "yeptris"
 
 module Interscript
   module ML
@@ -177,7 +177,7 @@ module Interscript
 
           sink.call(bytes)
         end
-        classes = JSON.parse(classes_bytes)
+        classes = Yeptris::JSON.load(classes_bytes)
         new(graph: plane_graph, classes: classes, k_passes: meta.fetch("k_passes", 2))
       ensure
         zf&.close

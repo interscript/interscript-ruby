@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 
 # The wasm engine behind the compiler interface. `compiler:
 # Interscript::WasmEngine` on `Interscript.transliterate` / `.load` /
@@ -91,7 +91,7 @@ class Interscript::WasmEngine < Interscript::Compiler
   # The engine's `MapInfo` of the map (name, systemCode, stages, rulesets,
   # dependencies, languages, tests) as a Hash.
   def map_info
-    JSON.parse(@runtime.map_info(@map_names.last))
+    Yeptris::JSON.load(@runtime.map_info(@map_names.last))
   end
 
   # The stages `transliterate_stage` accepts.
@@ -107,7 +107,7 @@ class Interscript::WasmEngine < Interscript::Compiler
 
   # The map's own embedded tests as the engine's `TestReport`.
   def run_map_tests
-    JSON.parse(@runtime.run_map_tests(@map_names.first))
+    Yeptris::JSON.load(@runtime.run_map_tests(@map_names.first))
   end
 
   # The crate version that built the embedded module.

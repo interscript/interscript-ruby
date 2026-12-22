@@ -6,7 +6,7 @@
 # as {kind: "any", of: [...]} — never as merged library dumps or
 # char-class rewrites.
 require "interscript"
-require "json"
+require "yeptris"
 
 MAPS = ENV.fetch("INTERSCRIPT_MAPS_PATH", "../maps/maps")
 
@@ -19,7 +19,7 @@ RSpec.describe "Interscript::Compiler::JsonIR serialisation form" do
     skip "maps checkout not present" unless File.file?(File.expand_path("un-tam-Taml-Latn-1972.isc", MAPS))
 
     doc = Interscript::Compiler.parse_isc(File.expand_path("un-tam-Taml-Latn-1972.isc", MAPS))
-    ir = JSON.parse(Interscript::Compiler::JsonIR.new.compile(doc).code)
+    ir = Yeptris::JSON.load(Interscript::Compiler::JsonIR.new.compile(doc).code)
 
     expect(ir["aliases"].keys).to eq(["taml_chars_1"])
   end
@@ -28,7 +28,7 @@ RSpec.describe "Interscript::Compiler::JsonIR serialisation form" do
     skip "maps checkout not present" unless File.file?(File.expand_path("un-tam-Taml-Latn-1972.isc", MAPS))
 
     doc = Interscript::Compiler.parse_isc(File.expand_path("un-tam-Taml-Latn-1972.isc", MAPS))
-    ir = JSON.parse(Interscript::Compiler::JsonIR.new.compile(doc).code)
+    ir = Yeptris::JSON.load(Interscript::Compiler::JsonIR.new.compile(doc).code)
     alias_def = ir["aliases"]["taml_chars_1"]
 
     expect(alias_def["kind"]).to eq("any")

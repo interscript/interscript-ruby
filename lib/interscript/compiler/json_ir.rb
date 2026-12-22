@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 
 # JSON IR compiler — emits a data-only intermediate representation consumable
 # by non-Ruby runtimes (e.g. interscript-ts). Unlike Compiler::Javascript,
@@ -22,7 +22,7 @@ class Interscript::Compiler::JsonIR < Interscript::Compiler
 
   def compile(map, debug: false)
     @map = map
-    @c = JSON.pretty_generate(serialise_document(map))
+    @c = Yeptris::JSON.dump(serialise_document(map), pretty: true)
     self
   end
 

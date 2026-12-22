@@ -60,17 +60,18 @@ runtime (`Interscript::ML`). Project purpose and direction:
   `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
   API on 4.1). CI matrix runs 3.3, 3.4, 4.0, 4.1 (4.1 excluded on
   windows: ruby/setup-ruby has no Windows 4.1 build); BUILD_RUBIES is
-  "3.3,3.4,4.0,4.1". The cross-build job does not use the cross-gem
-  action for now: rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0, whose
-  cross-rubies map and image have no Ruby 4.1 — the job installs
-  `rake-compiler-dock 1.13.0.rc2`, repoints the installed rb_sys gemspec
-  at it, and runs `rb-sys-dock ... --tag docker-rake-compiler-dock-1.13`
-  (the rbsys image built for rake-compiler-dock 1.13; the rbsys images
-  carry the Rust toolchain). Drop when rb-sys#816 ships a release.
-- Ruby 4.1 also needs parsanol's native ext: parsanol-ruby main pins
+  "3.3,3.4,4.0,4.1". The cross-gem action runs with env
+  `RUBY_CC_VERSION: "4.1.0:4.0.7:3.4.11:3.3.12"` and
+  `tag: "docker-rake-compiler-dock-1.13"` (the rbsys image built on
+  rake-compiler-dock 1.13.0.rc1 that carries 4.1.0) — no `ruby-versions`
+  input: the --ruby-versions resolver reads rb_sys 0.9.130's pinned
+  rake-compiler-dock 1.12.0 map and rejects 4.1, while rb-sys-dock reads
+  RUBY_CC_VERSION directly when the flag is omitted. Same as
+  logifos-ruby/eikogram-svg-ruby; drop when a released rb_sys ships a
+  4.1-capable dock.
+- Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
-  parsanol gem on rubygems must carry that pin before the bundle builds
-  on 4.1.
+  earlier 1.8.20.2 gem cannot build on 4.1.
 - wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its trap-handler
   stack (core::ptr::eq(head, self)) when a wasm call runs in a Ractor
   after the main Ractor used the native engine; the wasm Ractor spec

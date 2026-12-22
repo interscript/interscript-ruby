@@ -87,29 +87,18 @@ jobs:
           ruby-version: "3.3"
 
       # Ruby 4.1 platform gems: rb_sys 0.9.130 pins rake-compiler-dock
-      # = 1.12.0, whose cross-rubies map and image have no Ruby 4.1
-      # (rb-sys#816). Install rake-compiler-dock 1.13.0.rc2 (adds 4.1.0),
-      # repoint the installed rb_sys spec at it, and run the rb-sys-dock
-      # command the cross-gem action would run, on the rbsys image built
-      # for rake-compiler-dock 1.13 (the rbsys images carry the Rust
-      # toolchain). Drop this when a released rb_sys allows 1.13.
-      - name: Install rb-sys with Ruby 4.1 cross support
-        run: |
-          gem install rb_sys -v 0.9.130 --no-document
-          gem install rake-compiler-dock -v 1.13.0.rc2 --no-document
-          ruby -e '
-            spec = Gem::Specification.find_by_name("rb_sys")
-            path = spec.loaded_from
-            src = File.read(path)
-            out = src.sub(/"= 1\.12\.0"/, %q{"= 1.13.0.rc2"})
-            abort "rb_sys gemspec: rake-compiler-dock pin not found" if out == src
-            File.write(path, out)
-          '
-
-      - name: Build the platform gem
-        run: >
-          rb-sys-dock --platform "${{ matrix.platform }}" --directory .
-          --ruby-versions "$BUILD_RUBIES" --tag docker-rake-compiler-dock-1.13 --build
+      # = 1.12.0, whose cross-rubies map has no Ruby 4.1; the rbsys image
+      # tag docker-rake-compiler-dock-1.13 (built on rake-compiler-dock
+      # 1.13.0.rc1) carries 4.1.0. rb-sys-dock reads RUBY_CC_VERSION
+      # directly when --ruby-versions is omitted (the resolver would read
+      # the pinned 1.12.0 map and reject 4.1). Drop the env list and the
+      # tag when a released rb_sys ships a 4.1-capable dock.
+      - uses: oxidize-rb/actions/cross-gem@v1
+        env:
+          RUBY_CC_VERSION: "4.1.0:4.0.7:3.4.11:3.3.12"
+        with:
+          platform: ${{ matrix.platform }}
+          tag: "docker-rake-compiler-dock-1.13"
 
       - uses: actions/upload-artifact@v4
         with:

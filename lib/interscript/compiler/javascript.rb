@@ -3,7 +3,7 @@ begin
 rescue LoadError
   # Ignore loading error
 end
-require "json"
+require "yeptris"
 
 class Interscript::Compiler::Javascript < Interscript::Compiler
   def compile(map, debug: false)
@@ -13,7 +13,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
     @debug = debug
     c = "var map = function(Interscript) {"
     c << "Interscript.define_map(#{map.name.inspect}, function(Interscript, map) {\n"
-    c << "map.dependencies = #{map.dependencies.map(&:full_name).to_json};\n"
+    c << "map.dependencies = #{Yeptris::JSON.dump(map.dependencies.map(&:full_name))};\n"
 
     map.aliases.each do |name, value|
       val = compile_item(value.data, map, :str)
@@ -26,10 +26,10 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
       c << compile_rule(stage, @map, true)
     end
     @parallel_trees.each do |k, v|
-      c << "map.cache.PTREE_#{k} = #{v.to_json};\n"
+      c << "map.cache.PTREE_#{k} = #{Yeptris::JSON.dump(v)};\n"
     end
     @parallel_regexps.each do |k, v|
-      v = "[\"#{v[0]}\", #{v[1].to_json}]"
+      v = "[\"#{v[0]}\", #{Yeptris::JSON.dump(v[1])}]"
       c << "map.cache.PRE_#{k} = #{v};\n"
     end
 
@@ -60,7 +60,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
       r.children.each do |t|
         comp = compile_rule(t, map)
         c += comp
-        c += %{globalThis.map_debug.push([s, #{@map.name.to_s.to_json}, #{r.name.to_s.to_json}, #{t.inspect.to_json}, #{comp.to_json}]);\n} if @debug
+        c += %{globalThis.map_debug.push([s, #{Yeptris::JSON.dump(@map.name.to_s)}, #{Yeptris::JSON.dump(r.name.to_s)}, #{Yeptris::JSON.dump(t.inspect)}, #{Yeptris::JSON.dump(comp)}]);\n} if @debug
       end
       c += "return s;\n"
       c += "};\n"
@@ -111,7 +111,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
       end
       c += "s = Interscript.gsub(s, #{from}, #{to});\n"
     when Interscript::Node::Rule::Funcall
-      c += "s = Interscript.functions.#{r.name}(s, #{r.kwargs.to_json});\n"
+      c += "s = Interscript.functions.#{r.name}(s, #{Yeptris::JSON.dump(r.kwargs)});\n"
     when Interscript::Node::Rule::Run
       if r.stage.map
         doc = map.dep_aliases[r.stage.map].document
@@ -119,7 +119,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
       else
         stage = map.imported_stages[r.stage.name]
       end
-      c += "s = Interscript.transliterate(#{stage.doc_name.to_json}, s, #{stage.name.to_json});\n"
+      c += "s = Interscript.transliterate(#{Yeptris::JSON.dump(stage.doc_name)}, s, #{Yeptris::JSON.dump(stage.name)});\n"
     else
       raise Interscript::SystemConversionError, "Can't compile unhandled #{r.class}"
     end
@@ -157,7 +157,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
         d = doc.dep_aliases[i.map].document
         a = d.imported_aliases[i.name]
         raise Interscript::SystemConversionError, "Alias #{i.name} of #{i.stage.map} not found" unless a
-        "Interscript.get_alias_ALIASTYPE(#{a.doc_name.to_json}, #{a.name.to_json})"
+        "Interscript.get_alias_ALIASTYPE(#{Yeptris::JSON.dump(a.doc_name)}, #{Yeptris::JSON.dump(a.name)})"
       elsif Interscript::Stdlib::ALIASES.include?(i.name)
         if target != :re && Interscript::Stdlib.re_only_alias?(i.name)
           raise Interscript::SystemConversionError, "Can't use #{i.name} in a #{target} context"
@@ -168,7 +168,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
         a = doc.imported_aliases[i.name]
         raise Interscript::SystemConversionError, "Alias #{i.name} not found" unless a
 
-        "Interscript.get_alias_ALIASTYPE(#{a.doc_name.to_json}, #{a.name.to_json})"
+        "Interscript.get_alias_ALIASTYPE(#{Yeptris::JSON.dump(a.doc_name)}, #{Yeptris::JSON.dump(a.name)})"
       end
 
       if target == :str
@@ -184,7 +184,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
     when Interscript::Node::Item::String
       if target == :str
         # Replace $1 with \$1, this is weird, but it works!
-        i.data.gsub("$", "\\\\$").to_json
+        Yeptris::JSON.dump(i.data.gsub("$", "\\\\$"))
       elsif target == :par
         i.data
       elsif target == :re
@@ -283,7 +283,7 @@ class Interscript::Compiler::Javascript < Interscript::Compiler
 
   def call(str, stage = :main)
     load
-    self.class.ctx.eval "Interscript.transliterate(#{@map.name.to_json}, #{str.to_json}, #{stage.to_json})"
+    self.class.ctx.eval "Interscript.transliterate(#{Yeptris::JSON.dump(@map.name)}, #{Yeptris::JSON.dump(str)}, #{Yeptris::JSON.dump(stage)})"
   end
 
   def self.read_debug_data

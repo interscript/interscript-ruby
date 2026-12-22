@@ -49,6 +49,9 @@ Gem::Specification.new do |spec|
   spec.add_dependency "interscript-maps", "~> 3.0"
   spec.add_dependency "text"
   spec.add_dependency "parsanol", "~> 1.7"
+  # JSON (the wasm engine's JSON reports, the JsonIR compiler, the JS
+  # compiler's literals): the yeptris gem, not the stdlib json gem.
+  spec.add_dependency "yeptris", "~> 0.6.114"
   # ext/interscript_native/extconf.rb builds through rb_sys/mkmf: a source
   # install resolves it before compiling (the platform gems carry none).
   spec.add_dependency "rb_sys", "~> 0.9.130"

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "tmpdir"
 require "interscript"
 require "support/wasm_runtime"
@@ -21,7 +21,7 @@ RSpec.describe Interscript::Wasm::Loader do
       runtime = Interscript::Wasm::Runtime.new
       loaded = described_class.load_closure(runtime, "wf1-dependent")
       expect(loaded).to eq(["wf1-base", "wf1-dependent"])
-      expect(JSON.parse(runtime.map_names)).to contain_exactly("wf1-base", "wf1-dependent")
+      expect(Yeptris::JSON.load(runtime.map_names)).to contain_exactly("wf1-base", "wf1-dependent")
       expect(runtime.transliterate("wf1-dependent", "กะาิ")).to eq("gaāิ")
     end
 
