@@ -85,7 +85,9 @@ end
 The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a reversed
 map name, `transliterate_each` or `Interscript.parse` in a non-main Ractor
 raises `Interscript::SystemConversionError` naming the limit. Legacy `.imp`
-maps (Ruby DSL, no parsanol) run in a Ractor.
+maps (Ruby DSL, no parsanol) run in a Ractor. On Ruby 3.3, where a Ractor
+cannot autoload or `require`, requiring `interscript` loads the native
+extension and the core code on the main Ractor; Ruby 3.4+ loads lazily.
 
 == Workflow extension (ISC-WF-1)
 

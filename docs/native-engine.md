@@ -149,6 +149,13 @@ enumeration — raises `Interscript::SystemConversionError` in a non-main
 Ractor. Legacy `.imp` maps (Ruby DSL, no parsanol) run in a Ractor.
 `spec/interscript/ractor_spec.rb` covers all of this.
 
+On Ruby 3.3 a Ractor cannot autoload or `require`: `require "interscript"`
+loads the native extension and resolves the core autoloads (Compiler,
+NativeEngine, Interpreter, DSL, Node, Stdlib, Detector, WasmEngine, and
+Wasm when wasmtime is installed) on the main Ractor — the ISC parser
+subtree, the optional compilers and the ML layer stay lazy. Ruby 3.4+ loads
+lazily as usual.
+
 ## Notes on the binding, for reviewers
 
 - `unsafe impl Send for Engine` — the engine keeps parsed documents behind

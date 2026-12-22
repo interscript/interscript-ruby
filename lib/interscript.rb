@@ -300,3 +300,39 @@ if defined?(Gem::Specification)
   Interscript.map_aliases
   Interscript.platform_os
 end
+
+# Load the native extension now, on the main Ractor — the gem's default
+# engine. A Ractor on Ruby 3.3 cannot load it itself; once loaded, every
+# Ractor sees it through the InterscriptNative constant.
+Interscript::NativeEngine.available?
+
+# Ruby 3.3 cannot autoload (or require) from a non-main Ractor. Resolve the
+# core autoloads a Ractor may reach here, on the main Ractor. The ISC
+# parser subtree stays lazy (a Ractor refuses its parse, and loading it
+# costs seconds) and the opt-in ML layer is not preloaded.
+if RUBY_VERSION.start_with?("3.3.")
+  preload = lambda do |mod|
+    return unless mod.is_a?(Module)
+
+    mod.constants(false).each do |name|
+      next unless mod.autoload?(name)
+
+      preload.call(mod.const_get(name))
+    end
+  end
+
+  # Compiler::Javascript/Python/Ruby/JsonIR are optional (mini_racer,
+  # pycall): resolve Compiler alone, never its children.
+  Interscript.const_get(:Compiler)
+
+  %i[NativeEngine Interpreter DSL Node Stdlib Detector WasmEngine].each do |name|
+    preload.call(Interscript.const_get(name))
+  end
+
+  begin
+    require "wasmtime"
+    preload.call(Interscript.const_get(:Wasm))
+  rescue LoadError
+    # the wasm engine is opt-in and needs wasmtime; nothing to preload
+  end
+end

@@ -39,17 +39,27 @@ class Interscript::NativeEngine < Interscript::Compiler
     # a class ivar that holds an unshareable object (Ractor::IsolationError),
     # and an engine belongs to one Ractor at a time.
 
-    # Whether the gem's native engine can be loaded in this process.
+    # Whether the gem's native engine can be loaded in this process. The
+    # extension is loaded on the main Ractor (lib/interscript.rb preloads
+    # it at require): a non-main Ractor cannot require on Ruby 3.3, and
+    # finds it loaded through the constant.
     def available?
       cached = Ractor.current[:interscript_native_available]
       return cached unless cached.nil?
 
-      Ractor.current[:interscript_native_available] = begin
-        require "interscript_native"
-        true
-      rescue LoadError
-        false
-      end
+      Ractor.current[:interscript_native_available] =
+        if defined?(InterscriptNative)
+          true
+        elsif Ractor.current.equal?(Ractor.main)
+          begin
+            require "interscript_native"
+            true
+          rescue LoadError
+            false
+          end
+        else
+          false
+        end
     end
 
     # The Ractor's engine: one instance per Ractor holds the maps.

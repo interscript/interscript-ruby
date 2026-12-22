@@ -42,10 +42,19 @@ runtime (`Interscript::ML`). Project purpose and direction:
   frozen `Ractor.make_shareable` values built eagerly at load on the main
   Ractor (a Ractor cannot call rubygems), and `platform_os` is captured
   there too (`Gem::Platform.local` memoises). The Ruby Interpreter's ISC
-  parser (parsanol) is NOT Ractor-safe: `Isc::Parser.parse_with_callbacks`
-  refuses a non-main Ractor with `SystemConversionError` (reversed names,
-  `each:`, `Interscript.parse` all land there). `.imp` maps (Ruby DSL) do
-  run in a Ractor. Spec: `spec/interscript/ractor_spec.rb`.
+  parser (parsanol) is NOT Ractor-safe: `Compiler.parse_isc` (before the
+  Isc autoload) and `Isc::Parser.parse_with_callbacks` refuse a non-main
+  Ractor with `SystemConversionError` (reversed names, `each:`,
+  `Interscript.parse` all land there). `.imp` maps (Ruby DSL) do run in a
+  Ractor. Ruby 3.3 cannot autoload or `require` in a Ractor: the bottom of
+  `lib/interscript.rb` calls `NativeEngine.available?` and resolves the
+  core autoloads (not Isc, not Compiler's optional children, not ML) at
+  load when `RUBY_VERSION` is 3.3.x; `available?` checks
+  `defined?(InterscriptNative)` first and never requires in a non-main
+  Ractor. Spec: `spec/interscript/ractor_spec.rb`.
+- rakelib/compile.rake's `define_compile_tasks` override must accept a
+  third argument: rake-compiler 1.3.4 passes the rbconfig file path (the
+  rb-sys-dock cross build resolves current rake-compiler).
 
 ## Laws
 
