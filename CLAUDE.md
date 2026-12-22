@@ -60,15 +60,21 @@ runtime (`Interscript::ML`). Project purpose and direction:
   `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
   API on 4.1). CI matrix runs 3.3, 3.4, 4.0, 4.1 (4.1 excluded on
   windows: ruby/setup-ruby has no Windows 4.1 build); BUILD_RUBIES is
-  "3.3,3.4,4.0,4.1". The cross-gem job installs rake-compiler-dock
-  1.13.0.rc2 and passes tag 1.13.0.rc2 — rb_sys 0.9.130 pins 1.12.0,
-  whose cross-rubies map/image has no 4.1 (it sorts above 1.12.0 so
-  rb-sys-dock activates it; the 1.13.0.rc2-mri-* image is used). Drop
-  both when a stable rb_sys allows it.
+  "3.3,3.4,4.0,4.1". The cross-build job does not use the cross-gem
+  action for now: rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0, whose
+  cross-rubies map and image have no Ruby 4.1 — the job installs
+  `rake-compiler-dock 1.13.0.rc2`, repoints the installed rb_sys gemspec
+  at it, and runs `rb-sys-dock ... --tag docker-rake-compiler-dock-1.13`
+  (the rbsys image built for rake-compiler-dock 1.13; the rbsys images
+  carry the Rust toolchain). Drop when rb-sys#816 ships a release.
 - Ruby 4.1 also needs parsanol's native ext: parsanol-ruby main pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
   parsanol gem on rubygems must carry that pin before the bundle builds
   on 4.1.
+- wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its trap-handler
+  stack (core::ptr::eq(head, self)) when a wasm call runs in a Ractor
+  after the main Ractor used the native engine; the wasm Ractor spec
+  skips on 4.1.
 
 ## Laws
 
