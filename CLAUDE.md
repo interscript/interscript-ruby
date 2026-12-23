@@ -76,6 +76,12 @@ runtime (`Interscript::ML`). Project purpose and direction:
   so rake loads in the bundle-less container. Drop the action and go
   back to oxidize-rb/actions/cross-gem once a released rb_sys depends
   on rake-compiler-dock >= 1.13.0.rc2.
+- x64-mingw-ucrt ships 3.3–4.0 binaries only (the gem's
+  required_ruby_version ends < 4.1.dev): magnus 0.9.4 does not compile
+  against Ruby 4.1's Windows bindings (Ruby 4.1's rb_len_t is int64_t,
+  magnus passes c_long = i32 on Windows), and ruby/setup-ruby has no
+  Windows 4.1 build either. The release.yml build step passes
+  `ruby-versions: 3.3,3.4,4.0` for that platform.
 - Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
   earlier 1.8.20.2 gem cannot build on 4.1. The 4.1 platform gem is
