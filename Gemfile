@@ -9,6 +9,12 @@ cross_build = ENV.key?("RUBY_TARGET")
 
 gem "rake", "~> 13.0"
 gem "rspec", "~> 3.13"
+# parsanol's 4.1 platform gem is compiled against Ruby 4.1.0-preview1 (the
+# docker-rake-compiler-dock-1.13 image); preview2's ABI differs, so the
+# binary fails to load and parsanol's FFI tier lacks the magnus parser
+# entry points. On 4.1 build its native extension from source against the
+# running Ruby instead.
+gem "parsanol", "~> 1.7", force_ruby_platform: true if RUBY_VERSION.start_with?("4.1.")
 # The ISC YAML bridge (lib/interscript/isc/yaml_bridge.rb) hard-requires
 # lutaml/model; the round-trip specs exercise it. Dev-only here — the
 # gemspec does not declare it (owner decision; the autoload fails
