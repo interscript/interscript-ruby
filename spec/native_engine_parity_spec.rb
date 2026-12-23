@@ -17,7 +17,7 @@
 # skip.
 
 require "interscript"
-require "json"
+require "yeptris"
 
 module NativeParity
   PARITY_MAPS = %w[
@@ -50,7 +50,7 @@ module NativeParity
   def rows
     @rows ||= begin
       path = golden_path
-      File.exist?(path) ? File.readlines(path, chomp: true).reject(&:empty?).map { |l| JSON.parse(l) } : nil
+      File.exist?(path) ? File.readlines(path, chomp: true).reject(&:empty?).map { |l| Yeptris::JSON.load(l) } : nil
     end
   end
 

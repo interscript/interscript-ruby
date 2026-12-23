@@ -1,6 +1,5 @@
 require "thor"
 require "interscript"
-require "json"
 
 module Interscript
   # Command line interface

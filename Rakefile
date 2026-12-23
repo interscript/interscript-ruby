@@ -1,8 +1,16 @@
-require "bundler/setup"
+# The cross-gem build container (rb-sys-dock sets RUBY_TARGET) runs rake
+# without bundler: the Gemfile's development gems are not installed there.
+require "bundler/setup" unless ENV["RUBY_TARGET"]
 require "bundler/gem_tasks"
-require "rspec/core/rake_task"
 
-RSpec::Core::RakeTask.new(:spec)
+begin
+  require "rspec/core/rake_task"
+
+  RSpec::Core::RakeTask.new(:spec)
+rescue LoadError
+  # rspec is a development gem; the cross-gem build container does not
+  # install development gems.
+end
 
 # Shares its name with the native engine's `compile` (rakelib/compile.rake):
 # rake merges the two, so a bare `rake compile` builds the engine and must

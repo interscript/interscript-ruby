@@ -1,0 +1,226 @@
+---
+name: Cross Gem (rake-compiler-dock 1.13.0.rc2)
+description: >-
+  Cross-compile the gem for one platform with rb-sys-dock, using a
+  rake-compiler-dock 1.13.0.rc2 base image (which carries Ruby 4.1.0).
+  This is a temporary stand-in for oxidize-rb/actions/cross-gem@v1.5.0.
+
+  WHY THIS EXISTS: rb_sys 0.9.130's gemspec pins rake-compiler-dock to
+  exactly 1.12.0, and the published rbsys/* images are built from the
+  1.12.0 rake-compiler-dock image, so they have no Ruby 4.1. Upstream
+  oxidize-rb/rb-sys#816 only bumps to 1.13.0.rc1 and is still unmerged;
+  we do not touch upstream. Until a rb_sys release depends on
+  rake-compiler-dock >= 1.13.0.rc2, this action:
+    1. installs rb_sys the same way oxidize-rb/actions/cross-gem does,
+    2. relaxes the *installed* rb_sys gemspec's rake-compiler-dock pin
+       and swaps rake-compiler-dock 1.12.0 for 1.13.0.rc2 (rb-sys-dock
+       resolves --ruby-versions through this gem's RakeCompilerDock),
+    3. rebuilds the rb-sys toolchain layer (Rust, cmake, libclang) on
+       ghcr.io/rake-compiler/rake-compiler-dock-image:1.13.0.rc2-mri-<platform>
+       using rb-sys's own docker/Dockerfile.<platform> and setup scripts
+       downloaded from the rb_sys release tag (read-only), with the
+       adjustments the rc image needs (Ubuntu 22.04 -> LLVM 14 paths,
+       xpack-mingw paths, RubyGems/Bundler 4.1.1),
+    4. runs rb-sys-dock with RCD_IMAGE pointing at that locally built image.
+
+  Drop this action and go back to oxidize-rb/actions/cross-gem once a
+  rb_sys gem release depends on rake-compiler-dock >= 1.13.0.rc2.
+inputs:
+  platform:
+    description: "The platform to cross-compile for (e.g. `x86_64-linux`)"
+    required: true
+  ruby-versions:
+    description: "The Ruby versions to cross-compile for (e.g. `3.2,3.3,3.4,4.0,4.1`)"
+    default: "3.2,3.3,3.4,4.0,4.1"
+  working-directory:
+    description: "The working directory to run the build in."
+    default: "."
+  cache-version:
+    description: "Arbitrary string added to the cache key. Change it to invalidate the cache."
+    default: "v0"
+outputs:
+  gem-path:
+    description: "The path to the cross-compiled gem"
+    value: ${{ steps.set-outputs.outputs.gem-path }}
+runs:
+  using: "composite"
+  steps:
+    - name: Configure environment
+      id: configure
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        echo "RB_SYS_DOCK_UID=$(id -u)" >> "$GITHUB_ENV"
+        echo "RB_SYS_DOCK_GID=$(id -g)" >> "$GITHUB_ENV"
+
+        # Same rb_sys version resolution as oxidize-rb/actions/cross-gem@v1.5.0:
+        # Gemfile.lock if the repo commits one, otherwise the latest release.
+        rb_sys_version="$(grep rb_sys "$WORKING_DIRECTORY/Gemfile.lock" 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')" || true
+        if [ -z "$rb_sys_version" ]; then
+          rb_sys_version="$(gem info rb_sys --remote 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" || true
+        fi
+        if [ -z "$rb_sys_version" ]; then
+          echo "::error::could not determine the rb_sys version"
+          exit 1
+        fi
+        echo "rb_sys_version=$rb_sys_version" >> "$GITHUB_OUTPUT"
+
+        rb_sys_dock_cache_dir="$HOME/.cache/rb-sys-$rb_sys_version"
+        mkdir -p "$rb_sys_dock_cache_dir"
+        echo "RB_SYS_DOCK_CACHE_DIR=$rb_sys_dock_cache_dir" >> "$GITHUB_ENV"
+
+    - name: Restore cache
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          ${{ env.RB_SYS_DOCK_CACHE_DIR }}
+          ${{ inputs.working-directory }}/tmp/rb-sys-dock/${{ inputs.platform }}/target
+        key: rb-sys-dock-rc2-${{ inputs.cache-version }}-${{ inputs.platform }}-${{ hashFiles('**/Gemfile.lock', '**/Cargo.lock') }}
+        restore-keys: |
+          rb-sys-dock-rc2-${{ inputs.cache-version }}-${{ inputs.platform }}-
+
+    - name: Install rb_sys with rake-compiler-dock 1.13.0.rc2
+      id: install
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RB_SYS_VERSION: ${{ steps.configure.outputs.rb_sys_version }}
+        RCD_VERSION: "1.13.0.rc2"
+      run: |
+        set -euo pipefail
+        echo "Installing rb_sys@$RB_SYS_VERSION"
+        gem install rb_sys -v "$RB_SYS_VERSION" --no-document
+
+        # rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 and 1.12.0 has no
+        # Ruby 4.1. Relax the installed gemspec (nothing upstream is
+        # touched) so rake-compiler-dock 1.13.0.rc2 satisfies it, then
+        # replace 1.12.0 with rc2. rb-sys-dock resolves --ruby-versions via
+        # this gem, and the container must carry the same Ruby versions.
+        ruby <<'RUBY'
+        spec_path = File.join(Gem.dir, "specifications",
+                              "rb_sys-#{Gem::Specification.find_by_name('rb_sys').version}.gemspec")
+        spec = Gem::Specification.load(spec_path)
+        dependency = spec.dependencies.find { |dep| dep.name == "rake-compiler-dock" }
+        abort "#{spec_path}: rake-compiler-dock dependency not found" unless dependency
+        spec.dependencies.map! do |dep|
+          if dep.name == "rake-compiler-dock"
+            Gem::Dependency.new("rake-compiler-dock", ">= 1.13.0.rc2")
+          else
+            dep
+          end
+        end
+        File.write(spec_path, spec.to_ruby)
+        RUBY
+
+        gem install rake-compiler-dock -v "$RCD_VERSION" --pre --no-document
+        gem uninstall rake-compiler-dock -v 1.12.0 -x
+
+        installed_version="$(ruby -e 'require "rb_sys/version"; print RbSys::VERSION')"
+        echo "installed_rb_sys_version=$installed_version" >> "$GITHUB_OUTPUT"
+
+    - name: Stage the rb-sys Docker context
+      id: context
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        RCD_VERSION: "1.13.0.rc2"
+      run: |
+        set -euo pipefail
+        rb_sys_version="${{ steps.install.outputs.installed_rb_sys_version }}"
+        context="$(mktemp -d "$RUNNER_TEMP/rb-sys-docker.XXXXXX")"
+        echo "context=$context" >> "$GITHUB_OUTPUT"
+
+        # Fetch rb-sys's own Dockerfile + setup scripts for this platform at
+        # the installed rb_sys release tag (read-only reference; we never
+        # modify upstream). Only the docker/ directory is extracted.
+        curl -sSfL "https://codeload.github.com/oxidize-rb/rb-sys/tar.gz/refs/tags/v${rb_sys_version}" \
+          | tar xz -C "$context" --strip-components=1 "rb-sys-${rb_sys_version}/docker"
+
+        dockerfile="$context/docker/Dockerfile.${PLATFORM}"
+        if [ ! -f "$dockerfile" ]; then
+          echo "::error::rb-sys v${rb_sys_version} has no docker/Dockerfile.${PLATFORM}"
+          exit 1
+        fi
+
+        # Rebase on the 1.13.0.rc2 rake-compiler-dock image.
+        sed -i "s|rake-compiler-dock-image:1.12.0-mri-|rake-compiler-dock-image:${RCD_VERSION}-mri-|" "$dockerfile"
+        # The rc image is Ubuntu 22.04, whose default LLVM is 14 (was 10).
+        sed -i "s|/usr/lib/llvm-10/|/usr/lib/llvm-14/|g" "$dockerfile"
+        sed -i "s|/usr/lib/llvm-14/lib/clang/10.0.0/|/usr/lib/llvm-14/lib/clang/14.0.0/|g" "$dockerfile"
+        # x64-mingw-ucrt: the rc image moved mingw-w64-gcc to /xpack-mingw.
+        if [ "$PLATFORM" = "x64-mingw-ucrt" ]; then
+          sed -i 's|PATH="/usr/local/cargo/bin:$PATH"|PATH="/usr/local/cargo/bin:/xpack-mingw/bin:$PATH"|' "$dockerfile"
+          sed -i 's|/usr/x86_64-w64-mingw32|/xpack-mingw/x86_64-w64-mingw32|g' "$dockerfile"
+          sed -i 's|/xpack-mingw/x86_64-w64-mingw32/pkgconfig|/xpack-mingw/x86_64-w64-mingw32/lib/pkgconfig|' "$dockerfile"
+        fi
+        # The rc image's default Ruby is 4.1: use the RubyGems/Bundler 4.1.1
+        # the rb-sys rc branch pairs with it.
+        sed -i 's|rubygems_version="3.5.23"|rubygems_version="4.1.1"|; s|bundler_version="2.5.23"|bundler_version="4.1.1"|' \
+          "$context/docker/setup/rubygems.sh"
+        # The rc darwin base image no longer ships `file`, which
+        # osxcross-shebang.sh needs to add shebangs to the osxcross wrappers.
+        case "$PLATFORM" in
+          *-darwin)
+            sed -i 's|install_packages libclang-dev clang|install_packages libclang-dev clang file|' "$dockerfile"
+            ;;
+        esac
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Build cross-compilation image
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ steps.context.outputs.context }}/docker
+        file: ${{ steps.context.outputs.context }}/docker/Dockerfile.${{ inputs.platform }}
+        load: true
+        push: false
+        tags: rbsys-rc2/${{ inputs.platform }}:1.13.0.rc2
+        cache-from: type=gha,scope=rb-sys-rc2-${{ inputs.platform }}
+        cache-to: type=gha,mode=min,scope=rb-sys-rc2-${{ inputs.platform }}
+
+    - name: Build gem
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RCD_IMAGE: rbsys-rc2/${{ inputs.platform }}:1.13.0.rc2
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_RUBY_VERSIONS: ${{ inputs.ruby-versions }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        set -x
+        args=(--platform "$INPUT_PLATFORM" --directory "$INPUT_WORKING_DIRECTORY")
+        if [ -n "$INPUT_RUBY_VERSIONS" ] && [ "$INPUT_RUBY_VERSIONS" != "default" ]; then
+          args+=(--ruby-versions "$INPUT_RUBY_VERSIONS")
+        fi
+        # Run the rake build directly instead of rb-sys-dock's --build
+        # default command. That default runs `bundle install` under the rc2
+        # image's default Ruby 4.1, which resolves dev gems (wasmtime 50.0.0)
+        # with no precompiled platform gem and compiles wasmtime-rb's Rust
+        # extension from source with the wrong linker (aarch64: ld
+        # unrecognized option --fix-cortex-a53-843419). The build needs only
+        # the image's rake and rb_sys gems, so run rake without bundler (the
+        # Rakefile guards bundler/setup and its dev-only rspec require).
+        rb-sys-dock "${args[@]}" "rake native:\$RUBY_TARGET gem"
+
+    - name: Save cache
+      uses: actions/cache/save@v5
+      if: always()
+      with:
+        path: |
+          ${{ env.RB_SYS_DOCK_CACHE_DIR }}
+          ${{ inputs.working-directory }}/tmp/rb-sys-dock/${{ inputs.platform }}/target
+        key: rb-sys-dock-rc2-${{ inputs.cache-version }}-${{ inputs.platform }}-${{ hashFiles('**/Gemfile.lock', '**/Cargo.lock') }}
+
+    - name: Set outputs
+      id: set-outputs
+      shell: bash
+      run: |
+        gem_path="$(find "${{ inputs.working-directory }}/pkg" -name "*-${{ inputs.platform }}.gem" 2>/dev/null | head -n 1)"
+        if [ -z "$gem_path" ]; then
+          echo "::error::no built gem found for ${{ inputs.platform }}"
+          exit 1
+        fi
+        echo "gem-path=$gem_path" >> "$GITHUB_OUTPUT"

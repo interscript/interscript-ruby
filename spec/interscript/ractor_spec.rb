@@ -103,6 +103,13 @@ if defined?(Ractor)
           skip "wasmtime is not installed"
         end
 
+        # wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its
+        # trap-handler stack (core::ptr::eq(head, self)) when a wasm call
+        # runs in a Ractor after the main Ractor used the native engine.
+        if Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("4.1")
+          skip "wasmtime 50 has an intermittent Ractor trap-handler panic on Ruby 4.1"
+        end
+
         out = ractor_value(Ractor.new do
           Interscript.transliterate("bgnpcgn-ukr-Cyrl-Latn-2019", "Антон",
             compiler: Interscript::WasmEngine)

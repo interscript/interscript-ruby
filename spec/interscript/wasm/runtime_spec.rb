@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "interscript"
 require "support/wasm_runtime"
 
@@ -104,22 +104,22 @@ RSpec.describe Interscript::Wasm::Runtime do
     end
 
     it "returns the MapInfo JSON, and the engine's error for an unloaded name" do
-      info = JSON.parse(runtime.map_info(tiny))
+      info = Yeptris::JSON.load(runtime.map_info(tiny))
       expect(info).to include("name" => tiny, "system_code" => "WF1:tiny-Latn:Latn:2026", "stages" => ["main"])
       expect { runtime.map_info("#{tiny}-absent") }.to raise_error(Interscript::MapLogicError, /is not loaded/)
     end
 
     it "returns the embedded tests as a TestReport" do
-      expect(JSON.parse(runtime.run_map_tests(tiny))).to include("passed" => 1, "failed" => 0)
+      expect(Yeptris::JSON.load(runtime.run_map_tests(tiny))).to include("passed" => 1, "failed" => 0)
     end
   end
 
   describe "#load_bundle" do
     it "loads a bundle dependency-first and reports the maps that did not build" do
-      bundle = JSON.dump("format" => "interscript-isc-bundle", "version" => 1,
-        "maps" => {"#{tiny}-b1" => WasmSpecSupport::TINY, "#{tiny}-b2" => "system {"})
+      bundle = Yeptris::JSON.dump({"format" => "interscript-isc-bundle", "version" => 1,
+        "maps" => {"#{tiny}-b1" => WasmSpecSupport::TINY, "#{tiny}-b2" => "system {"}})
       expect(runtime.load_bundle(bundle)).to eq(Interscript::Wasm::Runtime::PARTIAL)
-      report = JSON.parse(runtime.last_load_report)
+      report = Yeptris::JSON.load(runtime.last_load_report)
       expect(report["loaded"].map { |m| m["name"] }).to eq(["#{tiny}-b1"])
       expect(report["failed"].map(&:first)).to eq(["#{tiny}-b2"])
       expect(report["failed"].first.last).to include("parse failed in #{tiny}-b2 at offset 7")

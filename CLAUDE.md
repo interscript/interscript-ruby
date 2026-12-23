@@ -55,6 +55,46 @@ runtime (`Interscript::ML`). Project purpose and direction:
 - rakelib/compile.rake's `define_compile_tasks` override must accept a
   third argument: rake-compiler 1.3.4 passes the rbconfig file path (the
   rb-sys-dock cross build resolves current rake-compiler).
+- Ruby 4.1 (4.1.0-preview2): rb-sys 0.9.130 has no Rust stable-API impl
+  for 4.1, so the ext's rb-sys dependency enables
+  `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
+  API on 4.1). CI matrix runs 3.3, 3.4, 4.0, 4.1 (4.1 excluded on
+  windows: ruby/setup-ruby has no Windows 4.1 build); BUILD_RUBIES is
+  "3.3,3.4,4.0,4.1". The cross build uses the local
+  `.github/actions/cross-gem-rc2` action (ported from eikogram-svg-ruby):
+  rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no Ruby 4.1) and the
+  published rbsys/*:docker-rake-compiler-dock-1.13 images (1.13.0.rc1)
+  fail to cross-build off x86_64-linux (their --build bundle install
+  compiles wasmtime-rb from source with the wrong linker; darwin cc
+  wrappers hit Exec format errors). The action rebuilds rb-sys's
+  toolchain image on ghcr.io/rake-compiler/rake-compiler-dock-image:
+  1.13.0.rc2 (carries Ruby 4.1.0), relaxes the installed rb_sys gemspec
+  to accept it, and resolves the Ruby set through rc2's cross-rubies map
+  (`ruby-versions: ${{ env.BUILD_RUBIES }}`). It runs
+  `rake native:$RUBY_TARGET gem` without bundler: the Rakefile skips
+  bundler/setup when RUBY_TARGET is set and guards its rspec require,
+  so rake loads in the bundle-less container. Drop the action and go
+  back to oxidize-rb/actions/cross-gem once a released rb_sys depends
+  on rake-compiler-dock >= 1.13.0.rc2.
+- x64-mingw-ucrt ships 3.3–4.0 binaries only (the gem's
+  required_ruby_version ends < 4.1.dev): magnus 0.9.4 does not compile
+  against Ruby 4.1's Windows bindings (Ruby 4.1's rb_len_t is int64_t,
+  magnus passes c_long = i32 on Windows), and ruby/setup-ruby has no
+  Windows 4.1 build either. The release.yml build step passes
+  `ruby-versions: 3.3,3.4,4.0` for that platform.
+- Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
+  rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
+  earlier 1.8.20.2 gem cannot build on 4.1. The 4.1 platform gem is
+  compiled against 4.1.0-preview1, though: preview2 rejects its ABI
+  ("incompatible ABI version of binary") and the FFI fallback lacks the
+  magnus `_register_grammar` entry point (199 spec failures). The Gemfile
+  forces parsanol to the ruby platform on 4.1
+  (`force_ruby_platform: true`), building from source against the
+  running Ruby (1.8.20.7 builds and loads its magnus tier on preview2).
+- wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its trap-handler
+  stack (core::ptr::eq(head, self)) when a wasm call runs in a Ractor
+  after the main Ractor used the native engine; the wasm Ractor spec
+  skips on 4.1.
 
 ## Laws
 

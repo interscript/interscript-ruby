@@ -1,5 +1,3 @@
-require "json"
-
 module Interscript
   # The wasmtime embed of the interscript-rs engine (the C ABI of
   # `src/capi.rs`, vendored as `wasm/engine_capi.wasm` — see
