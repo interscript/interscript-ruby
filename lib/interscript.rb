@@ -325,12 +325,17 @@ if RUBY_VERSION.start_with?("3.3.")
   # pycall): resolve Compiler alone, never its children.
   Interscript.const_get(:Compiler)
 
-  %i[NativeEngine Interpreter DSL Node Stdlib Detector WasmEngine].each do |name|
+  %i[NativeEngine Interpreter DSL Node Stdlib Detector].each do |name|
     preload.call(Interscript.const_get(name))
   end
 
+  # The wasm engine (WasmEngine + Wasm) is opt-in: it needs wasmtime and
+  # yeptris. Preload it only when its runtime is present — without
+  # wasmtime there is nothing a Ractor could call, and loading it on
+  # musl would require the (gnu-resolved) yeptris gem at require time.
   begin
     require "wasmtime"
+    preload.call(Interscript.const_get(:WasmEngine))
     preload.call(Interscript.const_get(:Wasm))
   rescue LoadError
     # the wasm engine is opt-in and needs wasmtime; nothing to preload
