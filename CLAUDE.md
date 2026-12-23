@@ -51,7 +51,10 @@ runtime (`Interscript::ML`). Project purpose and direction:
   core autoloads (not Isc, not Compiler's optional children, not ML) at
   load when `RUBY_VERSION` is 3.3.x; `available?` checks
   `defined?(InterscriptNative)` first and never requires in a non-main
-  Ractor. Spec: `spec/interscript/ractor_spec.rb`.
+  Ractor. WasmEngine and Wasm are preloaded only when `require "wasmtime"`
+  succeeds (the wasm engine is opt-in and loads yeptris; on musl
+  RubyGems resolves yeptris to the gnu gem). Spec:
+  `spec/interscript/ractor_spec.rb`.
 - rakelib/compile.rake's `define_compile_tasks` override must accept a
   third argument: rake-compiler 1.3.4 passes the rbconfig file path (the
   rb-sys-dock cross build resolves current rake-compiler).
