@@ -29,5 +29,11 @@ if cargo_on_path
   # built for.
   NativeGemExtensionTask.new("interscript_native", gemspec) do |ext|
     ext.lib_dir = "lib/interscript_native"
+
+    # The vendored magnus is a compile-time input of the source gem; a
+    # platform gem carries the built binaries only (the license stays).
+    ext.cross_compiling do |spec|
+      spec.files.reject! { |f| f.start_with?("vendor/") && !f.end_with?("LICENSE") }
+    end
   end
 end

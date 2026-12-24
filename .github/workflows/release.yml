@@ -98,11 +98,7 @@ jobs:
       - uses: ./.github/actions/cross-gem-rc2
         with:
           platform: ${{ matrix.platform }}
-          # x64-mingw-ucrt ships 3.3–4.0 binaries only (required_ruby_version
-          # < 4.1.dev): magnus 0.9.4 does not compile against Ruby 4.1's
-          # Windows bindings (rb_len_t is i64 there, c_long is i32), and
-          # ruby/setup-ruby has no Windows 4.1 build anyway.
-          ruby-versions: ${{ matrix.platform == 'x64-mingw-ucrt' && '3.3,3.4,4.0' || env.BUILD_RUBIES }}
+          ruby-versions: ${{ env.BUILD_RUBIES }}
 
       - uses: actions/upload-artifact@v4
         with:

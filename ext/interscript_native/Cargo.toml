@@ -12,7 +12,11 @@ name = "interscript_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-magnus = "0.9"
+# magnus 0.9.4 vendored (vendor/magnus, PATCH.rb is the whole difference):
+# it passes `c_long` where Ruby 4.1's C API takes `rb_len_t` (int64_t where
+# `long` is 32-bit), so it does not compile against Ruby 4.1 on Windows.
+# Back to crates.io once a magnus release carries the rb_len_t fix.
+magnus = { path = "../../vendor/magnus" }
 # Raw Ruby C API (magnus leaves rb_ext_ractor_safe unbound): the init
 # declares the extension Ractor-safe with it. Same version magnus links.
 # stable-api-compiled-fallback: rb-sys 0.9.130 has no Rust stable-API impl
