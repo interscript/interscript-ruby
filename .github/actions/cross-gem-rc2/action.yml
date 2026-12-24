@@ -162,13 +162,13 @@ runs:
           # a .so whose first thread_local access segfaults (parsanol's
           # RandomState KEYS, hit by map_dependencies). Replace the toolchain
           # with xpack mingw-w64-gcc 15.2.0-2 (GCC 15.2, binutils 2.45).
-          cat >> "$dockerfile" <<'DOCKER'
-RUN curl -sSfL -o /tmp/xpack-mingw.tar.gz \
-      https://github.com/xpack-dev-tools/mingw-w64-gcc/releases/download/v15.2.0-2/xpack-mingw-w64-gcc-15.2.0-2-linux-x64.tar.gz \
-    && tar xzf /tmp/xpack-mingw.tar.gz -C /opt \
-    && rm -rf /xpack-mingw /tmp/xpack-mingw.tar.gz \
-    && mv /opt/xpack-mingw-w64-gcc-15.2.0-2 /xpack-mingw
-DOCKER
+          {
+            echo 'RUN curl -sSfL -o /tmp/xpack-mingw.tar.gz \'
+            echo '    https://github.com/xpack-dev-tools/mingw-w64-gcc/releases/download/v15.2.0-2/xpack-mingw-w64-gcc-15.2.0-2-linux-x64.tar.gz \'
+            echo '  && tar xzf /tmp/xpack-mingw.tar.gz -C /opt \'
+            echo '  && rm -rf /xpack-mingw /tmp/xpack-mingw.tar.gz \'
+            echo '  && mv /opt/xpack-mingw-w64-gcc-15.2.0-2 /xpack-mingw'
+          } >> "$dockerfile"
         fi
         # The rc image's default Ruby is 4.1: use the RubyGems/Bundler 4.1.1
         # the rb-sys rc branch pairs with it.
