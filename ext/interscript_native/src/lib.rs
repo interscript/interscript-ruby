@@ -77,10 +77,7 @@ fn info_hash(ruby: &Ruby, info: interscript_rs::MapInfo) -> Result<RHash, Error>
 
 impl Engine {
     fn load_map(ruby: &Ruby, rb_self: &Self, name: String, source: String) -> Result<RHash, Error> {
-        let info = rb_self
-            .0
-            .borrow_mut()
-            .load_map(&name, &source)
+        let info = engine_stack(|| rb_self.0.borrow_mut().load_map(&name, &source))
             .map_err(|e| to_rb(ruby, e))?;
         info_hash(ruby, info)
     }
@@ -91,10 +88,7 @@ impl Engine {
         name: String,
         input: String,
     ) -> Result<String, Error> {
-        rb_self
-            .0
-            .borrow()
-            .transliterate(&name, &input)
+        engine_stack(|| rb_self.0.borrow().transliterate(&name, &input))
             .map_err(|e| to_rb(ruby, e))
     }
 
@@ -106,11 +100,13 @@ impl Engine {
         input: String,
         language: Option<String>,
     ) -> Result<String, Error> {
-        rb_self
-            .0
-            .borrow()
-            .transliterate_stage(&name, &stage, &input, language.as_deref())
-            .map_err(|e| to_rb(ruby, e))
+        engine_stack(|| {
+            rb_self
+                .0
+                .borrow()
+                .transliterate_stage(&name, &stage, &input, language.as_deref())
+        })
+        .map_err(|e| to_rb(ruby, e))
     }
 
     fn transliterate_lang(
@@ -120,10 +116,7 @@ impl Engine {
         input: String,
         language: String,
     ) -> Result<String, Error> {
-        rb_self
-            .0
-            .borrow()
-            .transliterate_lang(&name, &input, Some(&language))
+        engine_stack(|| rb_self.0.borrow().transliterate_lang(&name, &input, Some(&language)))
             .map_err(|e| to_rb(ruby, e))
     }
 
@@ -136,10 +129,7 @@ impl Engine {
     }
 
     fn run_map_tests(ruby: &Ruby, rb_self: &Self, name: String) -> Result<RHash, Error> {
-        let report = rb_self
-            .0
-            .borrow()
-            .run_tests(&name)
+        let report = engine_stack(|| rb_self.0.borrow().run_tests(&name))
             .map_err(|e| to_rb(ruby, e))?;
         let h = ruby.hash_new();
         h.aset("passed", report.passed)?;
@@ -156,10 +146,22 @@ impl Engine {
     }
 }
 
+/// Every engine call runs on a stack that grows on demand: the engine
+/// parses ISC with a recursive-descent parser whose depth follows the map,
+/// and Windows gives a thread 1 MB of stack. The 3.9.2 binaries (rustc
+/// 1.100) fitted the corpus; rustc 1.101's codegen overflowed it on the
+/// larger maps (a segfault in `map_dependencies`). `stacker` switches to a
+/// fresh segment whenever the remaining stack drops below the red zone,
+/// so the depth a map needs no longer depends on the platform's default.
+fn engine_stack<T>(f: impl FnOnce() -> T) -> T {
+    stacker::maybe_grow(512 * 1024, 16 * 1024 * 1024, f)
+}
+
 /// The `dependency "x"` targets a source declares, in order — the pure
 /// parser helper a loader walks closures with (name => alias or nil).
 fn map_dependencies(ruby: &Ruby, source: String) -> Result<RHash, Error> {
-    let deps = interscript_rs::engine::dependencies(&source).map_err(|e| to_rb(ruby, e))?;
+    let deps = engine_stack(|| interscript_rs::engine::dependencies(&source))
+        .map_err(|e| to_rb(ruby, e))?;
     let h = ruby.hash_new();
     for (name, alias) in deps {
         h.aset(name, alias)?;

@@ -91,6 +91,15 @@ runtime (`Interscript::ML`). Project purpose and direction:
   the fix. ruby/setup-ruby has no Windows 4.1 build, so the x64-mingw-ucrt
   smoke has no 4.1 leg; the gem's required_ruby_version is >= 3.3, <
   4.2.dev on every platform.
+- Windows stack: every engine call runs inside `stacker::maybe_grow`
+  (`engine_stack` in ext/interscript_native/src/lib.rs). The engine's
+  recursive-descent parse of the larger maps needs more than a Windows
+  thread's 1 MB of stack under rustc 1.101's codegen: the x64-mingw-ucrt
+  3.3/3.4/4.0 binaries built on 2026-12-24 segfaulted in
+  `map_dependencies` (the 3.9.2 binaries, rustc 1.100, fitted; Linux and
+  macOS with 8 MB stacks were fine either way). The rc2 cross image
+  installs rustup `stable` at build time, so the cross toolchain floats
+  between runs — pinning it is the owner's call.
 - Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
   earlier 1.8.20.2 gem cannot build on 4.1. The 4.1 platform gem is
