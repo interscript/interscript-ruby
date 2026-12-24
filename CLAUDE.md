@@ -91,6 +91,17 @@ runtime (`Interscript::ML`). Project purpose and direction:
   the fix. ruby/setup-ruby has no Windows 4.1 build, so the x64-mingw-ucrt
   smoke has no 4.1 leg; the gem's required_ruby_version is >= 3.3, <
   4.2.dev on every platform.
+- windows-gnu native TLS: rustc >= 1.101 compiles `thread_local!` to
+  native PE TLS on *-windows-gnu, and since 1.98 Rust declares a tool
+  minimum of binutils 2.44 / GCC 14.2 there. The rc2 cross image ships
+  xpack mingw-w64-gcc 12.4.0 (binutils 2.42): the x64-mingw-ucrt .so
+  builds with it but segfaults at its first thread_local access (parsanol's
+  `RandomState` KEYS, reached from `map_dependencies`; 3.9.2's rustc 1.100
+  used the TlsAlloc-emulated path and was fine). The cross-gem-rc2 action
+  replaces /xpack-mingw with xpack mingw-w64-gcc 15.2.0-2 (GCC 15.2,
+  binutils 2.45) for that platform. A Windows segfault at the first engine
+  call after a rustc bump is this, not a stack overflow: symbolize the
+  C-level backtrace's .so offsets against the built .so (it keeps DWARF).
 - Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
   earlier 1.8.20.2 gem cannot build on 4.1. The 4.1 platform gem is
