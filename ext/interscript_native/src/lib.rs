@@ -146,15 +146,17 @@ impl Engine {
     }
 }
 
-/// Every engine call runs on a stack that grows on demand: the engine
+/// Every engine call runs on a stack with at least 8 MB free: the engine
 /// parses ISC with a recursive-descent parser whose depth follows the map,
-/// and Windows gives a thread 1 MB of stack. The 3.9.2 binaries (rustc
-/// 1.100) fitted the corpus; rustc 1.101's codegen overflowed it on the
-/// larger maps (a segfault in `map_dependencies`). `stacker` switches to a
-/// fresh segment whenever the remaining stack drops below the red zone,
-/// so the depth a map needs no longer depends on the platform's default.
+/// and Windows gives a thread 1 MB of stack (macOS/Linux 8 MB). The 3.9.2
+/// binaries (rustc 1.100) fitted the corpus's 1 MB; rustc 1.101's codegen
+/// overflowed it on the larger maps (a segfault in `map_dependencies`).
+/// The red zone is the 8 MB the parse was seen to need: `maybe_grow` runs
+/// the closure on the current stack only when it still has that much left,
+/// and otherwise on a fresh 16 MB stack — so the depth a map needs no
+/// longer depends on the platform's default stack size.
 fn engine_stack<T>(f: impl FnOnce() -> T) -> T {
-    stacker::maybe_grow(512 * 1024, 16 * 1024 * 1024, f)
+    stacker::maybe_grow(8 * 1024 * 1024, 16 * 1024 * 1024, f)
 }
 
 /// The `dependency "x"` targets a source declares, in order — the pure
