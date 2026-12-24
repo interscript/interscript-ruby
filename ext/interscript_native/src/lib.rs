@@ -156,7 +156,36 @@ impl Engine {
 /// and otherwise on a fresh 16 MB stack — so the depth a map needs no
 /// longer depends on the platform's default stack size.
 fn engine_stack<T>(f: impl FnOnce() -> T) -> T {
-    stacker::maybe_grow(8 * 1024 * 1024, 16 * 1024 * 1024, f)
+    debug_stack("before");
+    stacker::maybe_grow(8 * 1024 * 1024, 16 * 1024 * 1024, || {
+        debug_stack("inside");
+        f()
+    })
+}
+
+fn debug_stack(tag: &str) {
+    let probe = 0u8;
+    let sp = &probe as *const u8 as usize;
+    let (low, high) = thread_stack_limits();
+    eprintln!(
+        "ISCRS_STACK {tag} sp={sp:#x} remaining={:?} raw={low:#x}..{high:#x}",
+        stacker::remaining_stack()
+    );
+}
+
+#[cfg(windows)]
+fn thread_stack_limits() -> (usize, usize) {
+    extern "system" {
+        fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+    }
+    let (mut low, mut high) = (0usize, 0usize);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    (low, high)
+}
+
+#[cfg(not(windows))]
+fn thread_stack_limits() -> (usize, usize) {
+    (0, 0)
 }
 
 /// The `dependency "x"` targets a source declares, in order — the pure
