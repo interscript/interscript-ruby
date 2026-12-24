@@ -79,12 +79,29 @@ runtime (`Interscript::ML`). Project purpose and direction:
   so rake loads in the bundle-less container. Drop the action and go
   back to oxidize-rb/actions/cross-gem once a released rb_sys depends
   on rake-compiler-dock >= 1.13.0.rc2.
-- x64-mingw-ucrt ships 3.3–4.0 binaries only (the gem's
-  required_ruby_version ends < 4.1.dev): magnus 0.9.4 does not compile
-  against Ruby 4.1's Windows bindings (Ruby 4.1's rb_len_t is int64_t,
-  magnus passes c_long = i32 on Windows), and ruby/setup-ruby has no
-  Windows 4.1 build either. The release.yml build step passes
-  `ruby-versions: 3.3,3.4,4.0` for that platform.
+- magnus 0.9.4 is vendored (`vendor/magnus`, `VENDOR.md` + `patch_rb_len_t.rb`
+  there): it passes `c_long` where Ruby 4.1's C API takes `rb_len_t`
+  (int64_t where `long` is 32-bit), so it does not compile for
+  x64-mingw-ucrt on 4.1. The vendored copy uses an `rb_len_t` alias at
+  those 38 call sites (a no-op on Ruby <= 4.0 and on LP64 platforms);
+  `ext/interscript_native/Cargo.toml` depends on the path. The source
+  gem ships the vendored tree (`vendor/**/*` in the gemspec); the
+  platform gems keep only its LICENSE (`cross_compiling` block in
+  rakelib/compile.rake). Back to crates.io once a magnus release carries
+  the fix. ruby/setup-ruby has no Windows 4.1 build, so the x64-mingw-ucrt
+  smoke has no 4.1 leg; the gem's required_ruby_version is >= 3.3, <
+  4.2.dev on every platform.
+- windows-gnu native TLS: rustc >= 1.101 compiles `thread_local!` to
+  native PE TLS on *-windows-gnu, and since 1.98 Rust declares a tool
+  minimum of binutils 2.44 / GCC 14.2 there. The rc2 cross image ships
+  xpack mingw-w64-gcc 12.4.0 (binutils 2.42): the x64-mingw-ucrt .so
+  builds with it but segfaults at its first thread_local access (parsanol's
+  `RandomState` KEYS, reached from `map_dependencies`; 3.9.2's rustc 1.100
+  used the TlsAlloc-emulated path and was fine). The cross-gem-rc2 action
+  replaces /xpack-mingw with xpack mingw-w64-gcc 15.2.0-2 (GCC 15.2,
+  binutils 2.45) for that platform. A Windows segfault at the first engine
+  call after a rustc bump is this, not a stack overflow: symbolize the
+  C-level backtrace's .so offsets against the built .so (it keeps DWARF).
 - Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
   earlier 1.8.20.2 gem cannot build on 4.1. The 4.1 platform gem is

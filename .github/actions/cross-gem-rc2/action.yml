@@ -20,7 +20,9 @@ description: >-
        using rb-sys's own docker/Dockerfile.<platform> and setup scripts
        downloaded from the rb_sys release tag (read-only), with the
        adjustments the rc image needs (Ubuntu 22.04 -> LLVM 14 paths,
-       xpack-mingw paths, RubyGems/Bundler 4.1.1),
+       xpack-mingw paths plus a newer xpack mingw-w64-gcc for mingw —
+       Rust >= 1.101's native TLS needs binutils >= 2.44 — and
+       RubyGems/Bundler 4.1.1),
     4. runs rb-sys-dock with RCD_IMAGE pointing at that locally built image.
 
   Drop this action and go back to oxidize-rb/actions/cross-gem once a
@@ -153,6 +155,20 @@ runs:
           sed -i 's|PATH="/usr/local/cargo/bin:$PATH"|PATH="/usr/local/cargo/bin:/xpack-mingw/bin:$PATH"|' "$dockerfile"
           sed -i 's|/usr/x86_64-w64-mingw32|/xpack-mingw/x86_64-w64-mingw32|g' "$dockerfile"
           sed -i 's|/xpack-mingw/x86_64-w64-mingw32/pkgconfig|/xpack-mingw/x86_64-w64-mingw32/lib/pkgconfig|' "$dockerfile"
+          # The image's xpack mingw-w64-gcc is 12.4.0 (binutils 2.42), below
+          # the windows-gnu tool minimum Rust declares since 1.98 (binutils
+          # 2.44, GCC 14.2). Rust >= 1.101 emits native TLS for
+          # thread_local! on *-windows-gnu, and binutils 2.42 links that into
+          # a .so whose first thread_local access segfaults (parsanol's
+          # RandomState KEYS, hit by map_dependencies). Replace the toolchain
+          # with xpack mingw-w64-gcc 15.2.0-2 (GCC 15.2, binutils 2.45).
+          {
+            echo 'RUN curl -sSfL -o /tmp/xpack-mingw.tar.gz \'
+            echo '    https://github.com/xpack-dev-tools/mingw-w64-gcc/releases/download/v15.2.0-2/xpack-mingw-w64-gcc-15.2.0-2-linux-x64.tar.gz \'
+            echo '  && tar xzf /tmp/xpack-mingw.tar.gz -C /opt \'
+            echo '  && rm -rf /xpack-mingw /tmp/xpack-mingw.tar.gz \'
+            echo '  && mv /opt/xpack-mingw-w64-gcc-15.2.0-2 /xpack-mingw'
+          } >> "$dockerfile"
         fi
         # The rc image's default Ruby is 4.1: use the RubyGems/Bundler 4.1.1
         # the rb-sys rc branch pairs with it.
