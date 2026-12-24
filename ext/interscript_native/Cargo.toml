@@ -23,10 +23,6 @@ magnus = { path = "../../vendor/magnus" }
 # for Ruby 4.1; the feature uses the Rust impl where it exists (3.3–4.0)
 # and the compiled stable API on Ruby 4.1.
 rb-sys = { version = "0.9", default-features = false, features = ["stable-api-compiled-fallback"] }
-# Every engine call runs inside stacker::maybe_grow (see lib.rs): the
-# engine's recursive-descent parse needs more than a Windows thread's
-# 1 MB of stack on the larger maps under rustc 1.101's codegen.
-stacker = "0.1"
 # The engine from crates.io (PROVENANCE.md beside this file; Cargo.lock
 # pins the exact version and everything it compiles with). The engine alone,
 # as the wasm module builds it: `ml` and `fetch` are CLI-only.
