@@ -161,7 +161,7 @@ impl Ruby {
     #[doc(hidden)]
     #[inline]
     pub unsafe fn str_new_lit(&self, ptr: *const c_char, len: c_long) -> RString {
-        unsafe { RString::from_rb_value_unchecked(rb_utf8_str_new_static(ptr, len)) }
+        unsafe { RString::from_rb_value_unchecked(rb_utf8_str_new_static(ptr, len as rb_len_t)) }
     }
 
     /// Create a new Ruby string with capacity `n`.
