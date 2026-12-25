@@ -64,11 +64,10 @@ runtime (`Interscript::ML`). Project purpose and direction:
   API on 4.1). The 4.1 platform binaries are cross-built against the rc2
   image's 4.1.0-preview2 and load on 4.1.0 final (verified on arm64-darwin:
   native engine, Regexp executor, ISC parse, detect; the suite is 518/0 on
-  4.1.0 with parsanol built from source). CI matrix runs 3.3, 3.4, 4.0 and
-  4.1.0 (pinned: ruby/setup-ruby v1.350.0, ruby/setup-ruby#996, is the
-  first release carrying 4.1.0 — a floating "4.1" resolved to
-  4.1.0-preview2 before it; 4.1.0 is excluded on windows: setup-ruby has no
-  Windows 4.1 build). BUILD_RUBIES is
+  4.1.0 with parsanol built from source). CI matrix runs 3.3, 3.4, 4.0, 4.1
+  — "4.1" resolves to the released 4.1.0 since ruby/setup-ruby v1.350.0
+  (ruby/setup-ruby#996; before that it was 4.1.0-preview2). 4.1 is excluded
+  on windows: setup-ruby has no Windows 4.1 build. BUILD_RUBIES is
   "3.3,3.4,4.0,4.1". The cross build uses the local
   `.github/actions/cross-gem-rc2` action (ported from eikogram-svg-ruby):
   rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no Ruby 4.1) and the

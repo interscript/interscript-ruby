@@ -121,15 +121,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Ruby 4.1.0 (the GA release) is pinned — the first setup-ruby release
-        # carrying it is v1.350.0 (ruby/setup-ruby#996); a floating "4.1"
-        # resolved to 4.1.0-preview2 before that. This leg is the proof that
-        # the cross-built 4.1 binary loads on the released Ruby.
+        # "4.1" resolves to the released Ruby 4.1.0 since ruby/setup-ruby
+        # v1.350.0 (ruby/setup-ruby#996); before that it was 4.1.0-preview2.
+        # The 4.1 smoke legs are the proof that the cross-built 4.1 binary
+        # loads on the released Ruby.
         ruby:
           - "3.3"
           - "3.4"
           - "4.0"
-          - "4.1.0"
+          - "4.1"
         platform:
           - x86_64-linux
           - aarch64-linux
@@ -151,7 +151,7 @@ jobs:
           # ruby/setup-ruby has no Windows build for Ruby 4.1 yet
           # (windows-versions.json has no 4.1 entry)
           - platform: x64-mingw-ucrt
-            ruby: "4.1.0"
+            ruby: "4.1"
     steps:
       - uses: ruby/setup-ruby@v1
         with:

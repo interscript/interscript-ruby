@@ -23,16 +23,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Ruby 4.1.0 (the GA release, 2026-12-25) is pinned: ruby/setup-ruby
-        # v1.350.0 (ruby/setup-ruby#996) is the first release that carries
-        # it, and a floating "4.1" resolved to 4.1.0-preview2 before that.
-        ruby: ["3.3", "3.4", "4.0", "4.1.0"]
+        # "4.1" resolves to the released Ruby 4.1.0 since ruby/setup-ruby
+        # v1.350.0 (ruby/setup-ruby#996); before that it was 4.1.0-preview2.
+        ruby: ["3.3", "3.4", "4.0", "4.1"]
         os: [ubuntu-latest, windows-latest, macos-latest]
         exclude:
           # ruby/setup-ruby has no Windows build for Ruby 4.1 yet
           # (windows-versions.json has no 4.1 entry)
           - os: windows-latest
-            ruby: "4.1.0"
+            ruby: "4.1"
     env:
       BUNDLE_WITHOUT: "secryst"
       SKIP_JS: "1"
