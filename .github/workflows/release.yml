@@ -91,7 +91,8 @@ jobs:
       # rbsys/* images built on rake-compiler-dock 1.13.0.rc1 fail to
       # cross-build the engine off x86_64-linux. The local cross-gem-rc2
       # action rebuilds rb-sys's toolchain image on the published
-      # rake-compiler-dock 1.13.0.rc2 base (which carries Ruby 4.1.0) and
+      # rake-compiler-dock 1.13.0.rc2 base (which carries Ruby 4.1.0-preview2;
+      # the 4.1 binaries built against it load on 4.1.0 final) and
       # resolves the Ruby set through rc2's cross-rubies map. Drop it and go
       # back to oxidize-rb/actions/cross-gem once a rb_sys release depends
       # on rake-compiler-dock >= 1.13.0.rc2.

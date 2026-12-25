@@ -58,11 +58,16 @@ runtime (`Interscript::ML`). Project purpose and direction:
 - rakelib/compile.rake's `define_compile_tasks` override must accept a
   third argument: rake-compiler 1.3.4 passes the rbconfig file path (the
   rb-sys-dock cross build resolves current rake-compiler).
-- Ruby 4.1 (4.1.0-preview2): rb-sys 0.9.130 has no Rust stable-API impl
-  for 4.1, so the ext's rb-sys dependency enables
+- Ruby 4.1 (4.1.0 final, released 2026-12-25): rb-sys 0.9.130 has no Rust
+  stable-API impl for 4.1, so the ext's rb-sys dependency enables
   `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
-  API on 4.1). CI matrix runs 3.3, 3.4, 4.0, 4.1 (4.1 excluded on
-  windows: ruby/setup-ruby has no Windows 4.1 build); BUILD_RUBIES is
+  API on 4.1). The 4.1 platform binaries are cross-built against the rc2
+  image's 4.1.0-preview2 and load on 4.1.0 final (verified on arm64-darwin:
+  native engine, Regexp executor, ISC parse, detect; the suite is 518/0 on
+  4.1.0 with parsanol built from source). CI matrix runs 3.3, 3.4, 4.0, 4.1
+  (4.1 excluded on windows: ruby/setup-ruby has no Windows 4.1 build; the
+  "4.1" legs resolve to 4.1.0-preview2 until ruby-builder publishes 4.1.0 —
+  pin `4.1.0` then); BUILD_RUBIES is
   "3.3,3.4,4.0,4.1". The cross build uses the local
   `.github/actions/cross-gem-rc2` action (ported from eikogram-svg-ruby):
   rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no Ruby 4.1) and the
@@ -71,7 +76,7 @@ runtime (`Interscript::ML`). Project purpose and direction:
   compiles wasmtime-rb from source with the wrong linker; darwin cc
   wrappers hit Exec format errors). The action rebuilds rb-sys's
   toolchain image on ghcr.io/rake-compiler/rake-compiler-dock-image:
-  1.13.0.rc2 (carries Ruby 4.1.0), relaxes the installed rb_sys gemspec
+  1.13.0.rc2 (carries Ruby 4.1.0-preview2), relaxes the installed rb_sys gemspec
   to accept it, and resolves the Ruby set through rc2's cross-rubies map
   (`ruby-versions: ${{ env.BUILD_RUBIES }}`). It runs
   `rake native:$RUBY_TARGET gem` without bundler: the Rakefile skips
@@ -104,13 +109,14 @@ runtime (`Interscript::ML`). Project purpose and direction:
   C-level backtrace's .so offsets against the built .so (it keeps DWARF).
 - Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
   rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
-  earlier 1.8.20.2 gem cannot build on 4.1. The 4.1 platform gem is
-  compiled against 4.1.0-preview1, though: preview2 rejects its ABI
-  ("incompatible ABI version of binary") and the FFI fallback lacks the
-  magnus `_register_grammar` entry point (199 spec failures). The Gemfile
-  forces parsanol to the ruby platform on 4.1
-  (`force_ruby_platform: true`), building from source against the
-  running Ruby (1.8.20.7 builds and loads its magnus tier on preview2).
+  earlier 1.8.20.2 gem cannot build on 4.1. parsanol 1.8.21.3's platform
+  gems admit Ruby 4.1 (`>= 3.2.0`) but carry no 4.1 native binary
+  (parsanol#736), so on 4.1 they run the FFI tier: functional (interscript
+  517/518) but a parse error reports the outermost sequence instead of the
+  magnus tier's deepest expected set (parsanol#752). The Gemfile forces
+  parsanol to the ruby platform on 4.1 (`force_ruby_platform: true`),
+  building from source against the running Ruby (magnus tier, 518/518).
+  Drop it once parsanol ships a 4.1 native binary.
 - wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its trap-handler
   stack (core::ptr::eq(head, self)) when a wasm call runs in a Ractor
   after the main Ractor used the native engine; the wasm Ractor spec
