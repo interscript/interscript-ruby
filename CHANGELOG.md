@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.4] — 2026-12-25
+
+### Changed
+
+- Ruby 4.1.0 (released 2026-12-25) is certified: the Ruby 4.1 platform
+  binaries shipped since 3.9.2 (cross-built against 4.1.0-preview2) load on
+  4.1.0 final — verified on arm64-darwin with the native engine, the Regexp
+  executor, ISC parsing and `detect`; the suite is 518 examples / 0 failures
+  on 4.1.0 with parsanol built from source. No code change.
+
+## [3.9.3] — 2026-12-25
+
+### Added
+
+- x64-mingw-ucrt ships a Ruby 4.1 binary: magnus 0.9.4 is vendored with the
+  `rb_len_t` fix for Ruby 4.1's widened C API (interscript-ruby#909).
+
+### Fixed
+
+- The x64-mingw-ucrt cross build uses xpack mingw-w64-gcc 15.2.0-2: rustc
+  1.101's windows-gnu native TLS needs binutils >= 2.44, and the previous
+  toolchain (binutils 2.42) produced binaries that crashed at the first
+  `thread_local` access (interscript-ruby#909).
+
+## [3.9.2] — 2026-12-23
+
+### Added
+
+- Ruby 4.1 support: the cross build uses the rake-compiler-dock 1.13.0.rc2
+  base (carrying Ruby 4.1.0), and `Gemfile` builds parsanol from source on
+  Ruby 4.1 (interscript-ruby#907).
+- Ractor support: the native extension is Ractor-safe with per-Ractor
+  state (interscript-ruby#906).
+
+### Fixed
+
+- Ruby 3.3: the wasm engine preload no longer fails when wasmtime is absent
+  (musl smoke).
+
+## [3.9.1] — 2026-12-07
+
+- Version bump only (no code change from 3.9.0).
+
+## [3.9.0] — 2026-12-05
+
 ### Added
 
 - `Interscript::NativeEngine`: the interscript-rs core as this gem's own
