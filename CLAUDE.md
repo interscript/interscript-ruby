@@ -64,10 +64,11 @@ runtime (`Interscript::ML`). Project purpose and direction:
   API on 4.1). The 4.1 platform binaries are cross-built against the rc2
   image's 4.1.0-preview2 and load on 4.1.0 final (verified on arm64-darwin:
   native engine, Regexp executor, ISC parse, detect; the suite is 518/0 on
-  4.1.0 with parsanol built from source). CI matrix runs 3.3, 3.4, 4.0, 4.1
-  (4.1 excluded on windows: ruby/setup-ruby has no Windows 4.1 build; the
-  "4.1" legs resolve to 4.1.0-preview2 until ruby-builder publishes 4.1.0 —
-  pin `4.1.0` then); BUILD_RUBIES is
+  4.1.0 with parsanol built from source). CI matrix runs 3.3, 3.4, 4.0 and
+  4.1.0 (pinned: ruby/setup-ruby v1.350.0, ruby/setup-ruby#996, is the
+  first release carrying 4.1.0 — a floating "4.1" resolved to
+  4.1.0-preview2 before it; 4.1.0 is excluded on windows: setup-ruby has no
+  Windows 4.1 build). BUILD_RUBIES is
   "3.3,3.4,4.0,4.1". The cross build uses the local
   `.github/actions/cross-gem-rc2` action (ported from eikogram-svg-ruby):
   rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no Ruby 4.1) and the
@@ -76,12 +77,17 @@ runtime (`Interscript::ML`). Project purpose and direction:
   compiles wasmtime-rb from source with the wrong linker; darwin cc
   wrappers hit Exec format errors). The action rebuilds rb-sys's
   toolchain image on ghcr.io/rake-compiler/rake-compiler-dock-image:
-  1.13.0.rc2 (carries Ruby 4.1.0-preview2), relaxes the installed rb_sys gemspec
+  1.13.0.rc2 (carries Ruby 4.1.0-preview2, whose RUBY_API_VERSION
+  4.1.0+8 is the ABI 8 of 4.1.0 final — the 4.1 binaries it builds load on
+  final), relaxes the installed rb_sys gemspec
   to accept it, and resolves the Ruby set through rc2's cross-rubies map
   (`ruby-versions: ${{ env.BUILD_RUBIES }}`). It runs
   `rake native:$RUBY_TARGET gem` without bundler: the Rakefile skips
   bundler/setup when RUBY_TARGET is set and guards its rspec require,
-  so rake loads in the bundle-less container. Drop the action and go
+  so rake loads in the bundle-less container. Upstream rake-compiler-dock
+  v1.13.0 carries Ruby 4.1.0 final (rake-compiler-dock#222, PR #226): when
+  it is released, set RCD_VERSION=1.13.0 in the action (three places) and
+  rebuild. Drop the action and go
   back to oxidize-rb/actions/cross-gem once a released rb_sys depends
   on rake-compiler-dock >= 1.13.0.rc2.
 - magnus 0.9.4 is vendored (`vendor/magnus`, `VENDOR.md` + `patch_rb_len_t.rb`
