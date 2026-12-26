@@ -26,6 +26,7 @@ on:
       - "lib/interscript_native.rb"
       - "lib/interscript/native_engine.rb"
       - ".github/workflows/release.yml"
+      - ".github/actions/**"
   workflow_dispatch:
 
 permissions:
@@ -87,21 +88,15 @@ jobs:
           ruby-version: "3.3"
 
       # Ruby 4.1 platform gems: rb_sys 0.9.130 pins rake-compiler-dock
-      # = 1.12.0 (whose cross-rubies map has no Ruby 4.1), and the published
-      # rbsys/* images built on rake-compiler-dock 1.13.0.rc1 fail to
-      # cross-build the engine off x86_64-linux. The local cross-gem-rc2
-      # action rebuilds rb-sys's toolchain image on the published
-      # rake-compiler-dock 1.13.0.rc2 base and resolves the Ruby set through
-      # rc2's cross-rubies map. The rc2 base's Ruby 4.1 cross ruby is
-      # ruby-4.1.0-preview2, whose RUBY_API_VERSION is 4.1.0+8 — the ABI (8)
-      # Ruby 4.1.0 final declares — so the 4.1 binaries built against it load
-      # on 4.1.0 final (the ruby 4.1.0 smoke legs below prove it). Upstream
-      # rake-compiler-dock v1.13.0 carries 4.1.0 final itself
-      # (rake-compiler-dock#222, PR #226, not yet released): switch
-      # RCD_VERSION in the action to 1.13.0 when it is. Drop it and go
-      # back to oxidize-rb/actions/cross-gem once a rb_sys release depends
-      # on rake-compiler-dock >= 1.13.0.
-      - uses: ./.github/actions/cross-gem-rc2
+      # = 1.12.0 (whose cross-rubies map has no Ruby 4.1). The local
+      # cross-gem-rcd action rebuilds rb-sys's toolchain image on the
+      # released rake-compiler-dock 1.13.0 base (Ruby 4.1.0 final is its
+      # 4.1 cross ruby) and resolves the Ruby set through its cross-rubies
+      # map. Note the 1.13.0 release: the *-linux-gnu images moved to
+      # Ubuntu 22.04, so the Linux glibc platform gems need glibc >= 2.34.
+      # Drop the action and go back to oxidize-rb/actions/cross-gem once a
+      # rb_sys release depends on rake-compiler-dock >= 1.13.0.
+      - uses: ./.github/actions/cross-gem-rcd
         with:
           platform: ${{ matrix.platform }}
           ruby-versions: ${{ env.BUILD_RUBIES }}

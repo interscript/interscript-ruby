@@ -22,7 +22,9 @@ The gem carries its engine. It is precompiled for the common platforms
 (x86_64-linux, x86_64-linux-musl, aarch64-linux, aarch64-linux-musl,
 arm64-darwin, x86_64-darwin, x64-mingw-ucrt; one binary per Ruby minor,
 3.3 / 3.4 / 4.0 / 4.1); elsewhere it builds from
-source and needs `cargo`.
+source and needs `cargo`. The Linux glibc platform gems need glibc 2.34 or
+newer (RHEL 9, Debian 12, Ubuntu 22.04+); on an older distribution install
+the source gem: `gem install interscript --platform=ruby`.
 Details: link:docs/native-engine.md[docs/native-engine.md].
 
 On Ruby 4.1, parsanol 1.8.21.6 or newer carries the Ruby 4.1 native library
