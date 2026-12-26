@@ -91,11 +91,16 @@ jobs:
       # rbsys/* images built on rake-compiler-dock 1.13.0.rc1 fail to
       # cross-build the engine off x86_64-linux. The local cross-gem-rc2
       # action rebuilds rb-sys's toolchain image on the published
-      # rake-compiler-dock 1.13.0.rc2 base (which carries Ruby 4.1.0-preview2;
-      # the 4.1 binaries built against it load on 4.1.0 final) and
-      # resolves the Ruby set through rc2's cross-rubies map. Drop it and go
+      # rake-compiler-dock 1.13.0.rc2 base and resolves the Ruby set through
+      # rc2's cross-rubies map. The rc2 base's Ruby 4.1 cross ruby is
+      # ruby-4.1.0-preview2, whose RUBY_API_VERSION is 4.1.0+8 — the ABI (8)
+      # Ruby 4.1.0 final declares — so the 4.1 binaries built against it load
+      # on 4.1.0 final (the ruby 4.1.0 smoke legs below prove it). Upstream
+      # rake-compiler-dock v1.13.0 carries 4.1.0 final itself
+      # (rake-compiler-dock#222, PR #226, not yet released): switch
+      # RCD_VERSION in the action to 1.13.0 when it is. Drop it and go
       # back to oxidize-rb/actions/cross-gem once a rb_sys release depends
-      # on rake-compiler-dock >= 1.13.0.rc2.
+      # on rake-compiler-dock >= 1.13.0.
       - uses: ./.github/actions/cross-gem-rc2
         with:
           platform: ${{ matrix.platform }}
@@ -116,6 +121,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # "4.1" resolves to the released Ruby 4.1.0 since ruby/setup-ruby
+        # v1.350.0 (ruby/setup-ruby#996); before that it was 4.1.0-preview2.
+        # The 4.1 smoke legs are the proof that the cross-built 4.1 binary
+        # loads on the released Ruby.
         ruby:
           - "3.3"
           - "3.4"
@@ -140,6 +149,7 @@ jobs:
             os: windows-latest
         exclude:
           # ruby/setup-ruby has no Windows build for Ruby 4.1 yet
+          # (windows-versions.json has no 4.1 entry)
           - platform: x64-mingw-ucrt
             ruby: "4.1"
     steps:

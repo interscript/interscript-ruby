@@ -2,7 +2,8 @@
 name: Cross Gem (rake-compiler-dock 1.13.0.rc2)
 description: >-
   Cross-compile the gem for one platform with rb-sys-dock, using a
-  rake-compiler-dock 1.13.0.rc2 base image (which carries Ruby 4.1.0).
+  rake-compiler-dock 1.13.0.rc2 base image (which carries Ruby
+  4.1.0-preview2 — the ABI of 4.1.0 final).
   This is a temporary stand-in for oxidize-rb/actions/cross-gem@v1.5.0.
 
   WHY THIS EXISTS: rb_sys 0.9.130's gemspec pins rake-compiler-dock to
@@ -26,7 +27,14 @@ description: >-
     4. runs rb-sys-dock with RCD_IMAGE pointing at that locally built image.
 
   Drop this action and go back to oxidize-rb/actions/cross-gem once a
-  rb_sys gem release depends on rake-compiler-dock >= 1.13.0.rc2.
+  rb_sys gem release depends on rake-compiler-dock >= 1.13.0.
+
+  Ruby 4.1: the rc2 base's 4.1 cross ruby is 4.1.0-preview2, whose
+  RUBY_API_VERSION (4.1.0+8) is the ABI Ruby 4.1.0 final declares, so the
+  4.1 binaries built here load on 4.1.0 final. Upstream rake-compiler-dock
+  v1.13.0 carries 4.1.0 final itself (rake-compiler-dock#222, PR #226 —
+  not yet released): when it is, set RCD_VERSION to 1.13.0 in the three
+  places below (the install step, the context step, the image tag).
 inputs:
   platform:
     description: "The platform to cross-compile for (e.g. `x86_64-linux`)"
