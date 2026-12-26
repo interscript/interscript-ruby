@@ -112,16 +112,17 @@ runtime (`Interscript::ML`). Project purpose and direction:
   binutils 2.45) for that platform. A Windows segfault at the first engine
   call after a rustc bump is this, not a stack overflow: symbolize the
   C-level backtrace's .so offsets against the built .so (it keeps DWARF).
-- Ruby 4.1 also needs parsanol's native ext: parsanol >= 1.8.20.6 pins
-  rb-sys to git rev abec4877 (Ruby 4.1 rb_matchext_struct fix); the
-  earlier 1.8.20.2 gem cannot build on 4.1. parsanol 1.8.21.3's platform
-  gems admit Ruby 4.1 (`>= 3.2.0`) but carry no 4.1 native binary
-  (parsanol#736), so on 4.1 they run the FFI tier: functional (interscript
-  517/518) but a parse error reports the outermost sequence instead of the
-  magnus tier's deepest expected set (parsanol#752). The Gemfile forces
-  parsanol to the ruby platform on 4.1 (`force_ruby_platform: true`),
-  building from source against the running Ruby (magnus tier, 518/518).
-  Drop it once parsanol ships a 4.1 native binary.
+- Ruby 4.1 and parsanol: parsanol >= 1.8.20.6 pins rb-sys to git rev
+  abec4877 (Ruby 4.1 rb_matchext_struct fix); the earlier 1.8.20.2 gem
+  cannot build on 4.1. parsanol 1.8.21.6 cross-builds a Ruby 4.1 native
+  library into every Linux and macOS platform gem (parsanol#750), so on 4.1
+  the Regexp executor and ISC parsing run its native tier with the
+  published gem — the suite is 518/0 on 4.1.0 with no source build, and the
+  Gemfile no longer forces one. An older parsanol (< 1.8.21.6) runs the FFI
+  tier on 4.1: functional (517/518) but a parse error reports the outermost
+  sequence instead of the native tier's deepest expected set
+  (parsanol#752). parsanol's Windows gems stop at 4.0 (magnus's rb_len_t),
+  so Ruby 4.1 on Windows would be its FFI tier.
 - wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its trap-handler
   stack (core::ptr::eq(head, self)) when a wasm call runs in a Ractor
   after the main Ractor used the native engine; the wasm Ractor spec
