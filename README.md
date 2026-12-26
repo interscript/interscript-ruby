@@ -25,6 +25,10 @@ arm64-darwin, x86_64-darwin, x64-mingw-ucrt; one binary per Ruby minor,
 source and needs `cargo`.
 Details: link:docs/native-engine.md[docs/native-engine.md].
 
+On Ruby 4.1, parsanol 1.8.21.6 or newer carries the Ruby 4.1 native library
+that the Regexp executor and the ISC parser use (`gem install parsanol`
+resolves to it); an older parsanol runs its FFI tier on 4.1.
+
 == Transliterate
 
 [source,sh]

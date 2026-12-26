@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.5] — 2026-12-26
+
+### Changed
+
+- Ruby 4.1.0: the Regexp executor and ISC parsing run on parsanol's native
+  tier on Ruby 4.1. parsanol 1.8.21.6 cross-builds a Ruby 4.1 native library
+  into every Linux and macOS platform gem (parsanol-ruby#750), so a plain
+  `gem install interscript` on 4.1 no longer lands on parsanol's FFI tier
+  (whose parse errors carry less detail — parsanol-ruby#752). The suite is
+  518 examples / 0 failures on Ruby 4.1.0 with the published parsanol gem;
+  the development Gemfile drops its 4.1 source-build workaround.
+- The release's Ruby 4.1 smoke legs run on Ruby 4.1.0 final (ruby/setup-ruby
+  v1.350.0): the 4.1 platform binaries — cross-built against 4.1.0-preview2,
+  whose ABI (8) is the one 4.1.0 declares — are smoke-tested on the released
+  Ruby on every Linux and macOS platform.
+
 ## [3.9.4] — 2026-12-25
 
 ### Changed
