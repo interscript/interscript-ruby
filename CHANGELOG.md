@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The cross build uses the released rake-compiler-dock 1.13.0: the Ruby 4.1
+  platform binaries are now built against Ruby 4.1.0 final (same ABI as the
+  4.1.0-preview2-built binaries they replace). The local cross-build action
+  is rebased on the 1.13.0 image (`.github/actions/cross-gem-rcd`).
+- The *-linux-gnu platform gems require glibc >= 2.34 (RHEL 9, Debian 12,
+  Ubuntu 22.04+): the cross-build image is Ubuntu 22.04. On older systems
+  install the source gem (`gem install interscript --platform=ruby`).
+
 ## [3.9.5] — 2026-12-26
 
 ### Changed

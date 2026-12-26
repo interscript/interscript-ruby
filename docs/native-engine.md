@@ -54,10 +54,13 @@ and ML funcalls; its own retirement is a separate decision.
 The engine ships with the gem:
 
 - **Platform gems** carry it precompiled, one binary per Ruby minor
-  (`lib/interscript_native/3.3/`, `/3.4/`, `/4.0/`), for Linux (glibc and
-  musl), macOS and Windows. `gem install interscript` picks the one for
-  your platform and Ruby; `lib/interscript_native.rb` loads the binary for
-  the running Ruby.
+  (`lib/interscript_native/3.3/`, `/3.4/`, `/4.0/`, `/4.1/`), for Linux
+  (glibc and musl), macOS and Windows. `gem install interscript` picks the
+  one for your platform and Ruby; `lib/interscript_native.rb` loads the
+  binary for the running Ruby. The Linux glibc binaries need glibc 2.34 or
+  newer (the cross-build image is Ubuntu 22.04: RHEL 9, Debian 12,
+  Ubuntu 22.04+); on an older distribution install the source gem
+  (`gem install interscript --platform=ruby`, needs Rust).
 - **The source gem** compiles it on install: it needs Rust and the build
   toolchain for a Ruby extension. The engine itself is the `interscript`
   crate from crates.io; RubyGems resolves the `rb_sys` build dependency by
@@ -81,8 +84,10 @@ executor.
   `extconf.rb` (`rb_sys/mkmf`). `PROVENANCE.md` records the engine version.
 - `Cargo.toml`, `Cargo.lock` — a workspace holding the extension alone; the
   engine is a cargo dependency. `rakelib/compile.rake` defines the tasks
-  the cross build runs (`oxidize-rb/actions/cross-gem`: `rake
-  native:<platform> gem`), `.github/workflows/release.yml` cross-builds
+  the cross build runs (`.github/actions/cross-gem-rcd`, a stand-in for
+  `oxidize-rb/actions/cross-gem` until rb_sys ships rake-compiler-dock
+  1.13: `rake native:<platform> gem`), `.github/workflows/release.yml`
+  cross-builds
   every platform and smoke-tests each gem on its own platform on every Ruby
   it carries — on pull requests, then publishes on a `v*` tag with the
   source gem.

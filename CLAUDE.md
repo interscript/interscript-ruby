@@ -61,34 +61,31 @@ runtime (`Interscript::ML`). Project purpose and direction:
 - Ruby 4.1 (4.1.0 final, released 2026-12-25): rb-sys 0.9.130 has no Rust
   stable-API impl for 4.1, so the ext's rb-sys dependency enables
   `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
-  API on 4.1). The 4.1 platform binaries are cross-built against the rc2
-  image's 4.1.0-preview2 and load on 4.1.0 final (verified on arm64-darwin:
-  native engine, Regexp executor, ISC parse, detect; the suite is 518/0 on
-  4.1.0 with parsanol built from source). CI matrix runs 3.3, 3.4, 4.0, 4.1
-  — "4.1" resolves to the released 4.1.0 since ruby/setup-ruby v1.350.0
-  (ruby/setup-ruby#996; before that it was 4.1.0-preview2). 4.1 is excluded
-  on windows: setup-ruby has no Windows 4.1 build. BUILD_RUBIES is
-  "3.3,3.4,4.0,4.1". The cross build uses the local
-  `.github/actions/cross-gem-rc2` action (ported from eikogram-svg-ruby):
-  rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no Ruby 4.1) and the
-  published rbsys/*:docker-rake-compiler-dock-1.13 images (1.13.0.rc1)
-  fail to cross-build off x86_64-linux (their --build bundle install
-  compiles wasmtime-rb from source with the wrong linker; darwin cc
-  wrappers hit Exec format errors). The action rebuilds rb-sys's
-  toolchain image on ghcr.io/rake-compiler/rake-compiler-dock-image:
-  1.13.0.rc2 (carries Ruby 4.1.0-preview2, whose RUBY_API_VERSION
-  4.1.0+8 is the ABI 8 of 4.1.0 final — the 4.1 binaries it builds load on
-  final), relaxes the installed rb_sys gemspec
-  to accept it, and resolves the Ruby set through rc2's cross-rubies map
-  (`ruby-versions: ${{ env.BUILD_RUBIES }}`). It runs
-  `rake native:$RUBY_TARGET gem` without bundler: the Rakefile skips
-  bundler/setup when RUBY_TARGET is set and guards its rspec require,
-  so rake loads in the bundle-less container. Upstream rake-compiler-dock
-  v1.13.0 carries Ruby 4.1.0 final (rake-compiler-dock#222, PR #226): when
-  it is released, set RCD_VERSION=1.13.0 in the action (three places) and
-  rebuild. Drop the action and go
-  back to oxidize-rb/actions/cross-gem once a released rb_sys depends
-  on rake-compiler-dock >= 1.13.0.rc2.
+  API on 4.1). The 4.1 platform binaries are cross-built against Ruby 4.1.0
+  final (verified on arm64-darwin: native engine, Regexp executor, ISC
+  parse, detect; the suite is 518/0 on 4.1.0). CI matrix runs 3.3, 3.4, 4.0,
+  4.1 — "4.1" resolves to the released 4.1.0 since ruby/setup-ruby v1.350.0
+  (ruby/setup-ruby#996). 4.1 is excluded on windows: setup-ruby has no
+  Windows 4.1 build. BUILD_RUBIES is "3.3,3.4,4.0,4.1". The cross build
+  uses the local `.github/actions/cross-gem-rcd` action (ported from
+  eikogram-svg-ruby): rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no
+  Ruby 4.1) and the published rbsys/*:docker-rake-compiler-dock-1.13 images
+  (1.13.0.rc1) fail to cross-build off x86_64-linux (their --build bundle
+  install compiles wasmtime-rb from source with the wrong linker; darwin cc
+  wrappers hit Exec format errors). The action rebuilds rb-sys's toolchain
+  image on ghcr.io/rake-compiler/rake-compiler-dock-image:1.13.0 (released
+  2026-12-26; its 4.1 cross ruby is Ruby 4.1.0 final), relaxes the
+  installed rb_sys gemspec to accept it, and resolves the Ruby set through
+  1.13.0's cross-rubies map (`ruby-versions: ${{ env.BUILD_RUBIES }}`). It
+  runs `rake native:$RUBY_TARGET gem` without bundler: the Rakefile skips
+  bundler/setup when RUBY_TARGET is set and guards its rspec require, so
+  rake loads in the bundle-less container. The 1.13.0 Linux images are
+  Ubuntu 22.04: the *-linux-gnu platform gems need glibc >= 2.34 (the
+  binaries' `.gnu.version_r` tops out at GLIBC_2.34 — RHEL 9, Debian 12,
+  Ubuntu 22.04+; Ubuntu 20.04 / Debian 11 users install the source gem,
+  `gem install interscript --platform=ruby`). Drop the action and go back
+  to oxidize-rb/actions/cross-gem once a released rb_sys depends on
+  rake-compiler-dock >= 1.13.0.
 - magnus 0.9.4 is vendored (`vendor/magnus`, `VENDOR.md` + `patch_rb_len_t.rb`
   there): it passes `c_long` where Ruby 4.1's C API takes `rb_len_t`
   (int64_t where `long` is 32-bit), so it does not compile for
@@ -103,11 +100,11 @@ runtime (`Interscript::ML`). Project purpose and direction:
   4.2.dev on every platform.
 - windows-gnu native TLS: rustc >= 1.101 compiles `thread_local!` to
   native PE TLS on *-windows-gnu, and since 1.98 Rust declares a tool
-  minimum of binutils 2.44 / GCC 14.2 there. The rc2 cross image ships
+  minimum of binutils 2.44 / GCC 14.2 there. The 1.13.0 cross image still ships
   xpack mingw-w64-gcc 12.4.0 (binutils 2.42): the x64-mingw-ucrt .so
   builds with it but segfaults at its first thread_local access (parsanol's
   `RandomState` KEYS, reached from `map_dependencies`; 3.9.2's rustc 1.100
-  used the TlsAlloc-emulated path and was fine). The cross-gem-rc2 action
+  used the TlsAlloc-emulated path and was fine). The cross-gem-rcd action
   replaces /xpack-mingw with xpack mingw-w64-gcc 15.2.0-2 (GCC 15.2,
   binutils 2.45) for that platform. A Windows segfault at the first engine
   call after a rustc bump is this, not a stack overflow: symbolize the
