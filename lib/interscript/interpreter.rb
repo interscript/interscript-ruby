@@ -179,9 +179,17 @@ class Interscript::Interpreter < Interscript::Compiler
       case r
       when Interscript::Node::Group::Parallel
         r = resolve_parallel_guards(r)
-        if r.cached_tree
+        # `each: true` re-runs the stage once per combination: the
+        # compiled tree / megaregexp embeds the alternatives chosen when
+        # it was built, so an enumerating run must rebuild it (and must
+        # not cache a non-first selection) — otherwise the selection
+        # never reaches the output.
+        # standard:disable Style/GlobalVars (deliberate $DEBUG / -d-flag debug idiom)
+        enumerating = $select_nth_string ? true : false
+        # standard:enable Style/GlobalVars
+        if r.cached_tree && !enumerating
           @str = Interscript::Stdlib.parallel_replace_tree(@str, r.cached_tree)
-        elsif r.subs_regexp && r.subs_replacements
+        elsif r.subs_regexp && r.subs_replacements && !enumerating
           # standard:disable Style/GlobalVars (deliberate $DEBUG / -d-flag debug idiom)
           @str = if $DEBUG_RE
             # standard:enable Style/GlobalVars
@@ -204,7 +212,7 @@ class Interscript::Interpreter < Interscript::Compiler
             end
             tree = Interscript::Stdlib.parallel_replace_compile_tree(subs_array) # .sort_by{|k,v| -k.length})
             @str = Interscript::Stdlib.parallel_replace_tree(@str, tree)
-            r.cached_tree = tree
+            r.cached_tree = tree unless enumerating
             # $using_tree = true
           rescue
             # $using_tree = false
@@ -250,8 +258,12 @@ class Interscript::Interpreter < Interscript::Compiler
               end
               subs_array << [pattern, replacement]
             end
-            r.subs_regexp = Interscript::Stdlib.parallel_regexp_compile(subs_array)
-            r.subs_replacements = subs_array.map(&:last)
+            regexp = Interscript::Stdlib.parallel_regexp_compile(subs_array)
+            replacements = subs_array.map(&:last)
+            unless enumerating
+              r.subs_regexp = regexp
+              r.subs_replacements = replacements
+            end
             # standard:disable Style/GlobalVars (deliberate $DEBUG / -d-flag debug idiom)
             if $DEBUG_RE
               # standard:enable Style/GlobalVars
@@ -259,9 +271,9 @@ class Interscript::Interpreter < Interscript::Compiler
               # standard:disable Style/GlobalVars (deliberate $DEBUG / -d-flag debug idiom)
               $subs_array = subs_array
               # standard:enable Style/GlobalVars
-              @str = Interscript::Stdlib.parallel_regexp_gsub_debug(@str, r.subs_regexp, r.subs_replacements)
+              @str = Interscript::Stdlib.parallel_regexp_gsub_debug(@str, regexp, replacements)
             else
-              @str = Interscript::Stdlib.parallel_regexp_gsub(@str, r.subs_regexp, r.subs_replacements)
+              @str = Interscript::Stdlib.parallel_regexp_gsub(@str, regexp, replacements)
             end
           end
         end
