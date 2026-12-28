@@ -155,9 +155,25 @@ class Interscript::NativeEngine < Interscript::Compiler
     end
 
     compile(map_name)
+    refuse_unsupported_funcall!(map_name)
+    self
   rescue Interscript::SystemConversionError, Interscript::MapNotFoundError => e
     fall_back!(e.message)
     self
+  end
+
+  # The engine loads a map whose stage calls a funcall this build has no
+  # feature for (the gem's engine is built without the ml feature — the
+  # rababa map): an empty-input run raises the engine's Unsupported before
+  # any model work, and the map is the Regexp executor's, whose rababa
+  # adapter serves it. Never consulted in strict mode (which raises).
+  def refuse_unsupported_funcall!(map_name)
+    return if map_name.include?("|")
+
+    self.class.engine.transliterate(map_name, "")
+  rescue => e
+    raise unless e.class.name.start_with?("InterscriptNative::")
+    raise Interscript::SystemConversionError.new(e.message) if e.message.include?("funcall")
   end
 
   # The engine's MapInfo of the map (name, system_code, stages, rulesets,
