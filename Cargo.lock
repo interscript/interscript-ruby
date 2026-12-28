@@ -213,9 +213,9 @@ dependencies = [
 
 [[package]]
 name = "interscript"
-version = "0.4.3"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9b3a0ffc217453ddb1c4593104db5546ad8122b317c5821b0099718f7253682"
+checksum = "a045b49de60a89b7d44bac7524c96083479b75475f1866b3f338bb452e90c398"
 dependencies = [
  "parsanol",
  "serde",

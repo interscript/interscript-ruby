@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.6] — 2026-12-28
+
 ### Changed
 
+- The native engine moves to interscript 0.4.5 (crates.io): the rule-sequence
+  perf line — anchor-aware first-char prefilter and chunked scan, second-char
+  candidate prefilter, sequential-run presence gate, no-copy no-match passes,
+  single-char `any("…")` sets collapsed to one `CharSet` instruction, and the
+  candidate prefilters on the ordered parallel path. Rule-heavy maps run far
+  faster (e.g. `un-ara-Arab-Latn-2017`, `odni-kor-Hang-Latn-2015`,
+  `kp-kor-Hang-Latn-2002`); the corpus-wide re-ranking is interscript-rs#86.
+- `each: true` rebuilds a parallel group's compiled tree per combination
+  (#917).
 - The cross build uses the released rake-compiler-dock 1.13.0: the Ruby 4.1
   platform binaries are now built against Ruby 4.1.0 final (same ABI as the
   4.1.0-preview2-built binaries they replace). The local cross-build action
