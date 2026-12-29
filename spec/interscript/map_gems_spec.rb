@@ -3,6 +3,7 @@
 require "interscript"
 require "tmpdir"
 require "fileutils"
+require "json"
 require "yaml"
 
 RSpec.describe Interscript do
@@ -31,6 +32,27 @@ RSpec.describe Interscript do
         allow(Gem).to receive(:find_latest_files).with("interscript-maps.yaml")
           .and_raise(RuntimeError, "undefined method 'files' for Gem::StubSpecification")
         expect(Interscript.locate_map_gems_yaml).to include(yaml_path)
+      end
+    end
+  end
+
+  describe ".map_gems_data" do
+    let(:data) { {"paths" => ["maps"], "staging" => ["maps-staging"]} }
+
+    it "reads the JSON projection beside the yaml when present" do
+      Dir.mktmpdir do |dir|
+        yaml_path = File.join(dir, "interscript-maps.yaml")
+        File.write(yaml_path, data.to_yaml)
+        File.write(File.join(dir, "interscript-maps.json"), JSON.generate(data))
+        expect(Interscript.map_gems_data(yaml_path)).to eq(data)
+      end
+    end
+
+    it "falls back to the yaml when there is no JSON projection" do
+      Dir.mktmpdir do |dir|
+        yaml_path = File.join(dir, "interscript-maps.yaml")
+        File.write(yaml_path, data.to_yaml)
+        expect(Interscript.map_gems_data(yaml_path)).to eq(data)
       end
     end
   end
