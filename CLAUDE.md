@@ -86,18 +86,12 @@ runtime (`Interscript::ML`). Project purpose and direction:
   `gem install interscript --platform=ruby`). Drop the action and go back
   to oxidize-rb/actions/cross-gem once a released rb_sys depends on
   rake-compiler-dock >= 1.13.0.
-- magnus 0.9.4 is vendored (`vendor/magnus`, `VENDOR.md` + `patch_rb_len_t.rb`
-  there): it passes `c_long` where Ruby 4.1's C API takes `rb_len_t`
-  (int64_t where `long` is 32-bit), so it does not compile for
-  x64-mingw-ucrt on 4.1. The vendored copy uses an `rb_len_t` alias at
-  those 38 call sites (a no-op on Ruby <= 4.0 and on LP64 platforms);
-  `ext/interscript_native/Cargo.toml` depends on the path. The source
-  gem ships the vendored tree (`vendor/**/*` in the gemspec); the
-  platform gems keep only its LICENSE (`cross_compiling` block in
-  rakelib/compile.rake). Back to crates.io once a magnus release carries
-  the fix. ruby/setup-ruby has no Windows 4.1 build, so the x64-mingw-ucrt
-  smoke has no 4.1 leg; the gem's required_ruby_version is >= 3.3, <
-  4.2.dev on every platform.
+- magnus is 0.9.5 from crates.io: its `rb_len_t` fix (Ruby 4.1's C API
+  takes `rb_len_t` — int64_t where `long` is 32-bit — so 0.9.4 did not
+  compile for x64-mingw-ucrt on 4.1) replaces the patched 0.9.4 copy
+  that was vendored until the 0.9.5 release. ruby/setup-ruby has no
+  Windows 4.1 build, so the x64-mingw-ucrt smoke has no 4.1 leg; the
+  gem's required_ruby_version is >= 3.3, < 4.2.dev on every platform.
 - windows-gnu native TLS: rustc >= 1.101 compiles `thread_local!` to
   native PE TLS on *-windows-gnu, and since 1.98 Rust declares a tool
   minimum of binutils 2.44 / GCC 14.2 there. The 1.13.0 cross image still ships

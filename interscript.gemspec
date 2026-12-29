@@ -23,8 +23,6 @@ Gem::Specification.new do |spec|
       "lib/**/*",
       "exe/**/*",
       "ext/**/*",
-      # the vendored magnus the extension compiles against (vendor/magnus/VENDOR.md)
-      "vendor/**/*",
       "docs/**/*",
       "README*",
       "LICENSE*",

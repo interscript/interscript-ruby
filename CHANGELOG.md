@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The native extension uses magnus 0.9.5 from crates.io: its `rb_len_t` fix
+  for Ruby 4.1 on Windows replaces the patched 0.9.4 copy that was vendored
+  in `vendor/magnus` (removed).
+
 ## [3.9.6] — 2026-12-28
 
 ### Changed
