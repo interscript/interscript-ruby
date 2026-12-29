@@ -4,9 +4,9 @@ The gem's default engine: the interscript-rs core as this gem's own native
 extension — a magnus binding (`ext/interscript_native`) over the
 `interscript` crate, the same engine the wasm module and the C ABI wrap.
 The owner's decisions (2026-12-04, 2026-12-05): Ruby reaches it natively
-rather than through wasmtime, and it ships inside this gem. magnus 0.9.4 is
-vendored (`vendor/magnus`, see its `VENDOR.md`) for its Ruby 4.1 Windows
-`rb_len_t` fix; the extension otherwise uses it as published.
+rather than through wasmtime, and it ships inside this gem. The extension
+uses magnus 0.9.5 from crates.io (its `rb_len_t` fix for Ruby 4.1 on
+Windows).
 
 ## Using it
 
