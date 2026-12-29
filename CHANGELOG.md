@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.7] — 2026-12-29
+
 ### Changed
 
 - The native extension uses magnus 0.9.5 from crates.io: its `rb_len_t` fix
   for Ruby 4.1 on Windows replaces the patched 0.9.4 copy that was vendored
   in `vendor/magnus` (removed).
+- The map-gem registry is read from the JSON projection
+  (`interscript-maps.json`, shipped beside `interscript-maps.yaml` by
+  interscript-maps 3.3.3) when present, falling back to the YAML otherwise.
+  With the projection present, `require "interscript"` no longer loads psych
+  — the dominant share of the cold start (interscript-rs#87).
 
 ## [3.9.6] — 2026-12-28
 
