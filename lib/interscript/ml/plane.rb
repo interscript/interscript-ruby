@@ -2,6 +2,7 @@
 
 require "digest"
 require "tmpdir"
+require "yaml"
 require "yeptris"
 
 module Interscript

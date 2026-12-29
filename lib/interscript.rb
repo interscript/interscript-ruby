@@ -1,5 +1,3 @@
-require "yaml"
-
 module Interscript
   # Autoload all internal library code. No require_relative or internal
   # require calls — everything loads lazily via autoload (OCP: adding a
@@ -145,10 +143,26 @@ module Interscript
         .uniq
     end
 
+    # The registry data behind one map-gem yaml path: the JSON projection
+    # beside it when present (the maps gem ships `interscript-maps.json`
+    # next to `interscript-maps.yaml`), else the YAML itself. JSON's C
+    # extension loads for free; psych costs ~150 ms at require time — the
+    # dominant share of this gem's cold start.
+    def map_gems_data(yaml_path)
+      json_path = yaml_path.sub(/\.yaml\z/, ".json")
+      if File.file?(json_path)
+        require "json"
+        JSON.parse(File.read(json_path))
+      else
+        require "yaml"
+        YAML.load_file(yaml_path)
+      end
+    end
+
     def map_gems
       @map_gems ||= Ractor.make_shareable(
         locate_map_gems_yaml.map do |i|
-          [i, YAML.load_file(i)]
+          [i, map_gems_data(i)]
         end.to_h
       )
     end
