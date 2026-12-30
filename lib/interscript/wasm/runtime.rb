@@ -23,13 +23,15 @@ module Interscript::Wasm
     ENGINE_ERROR = -2
     PANIC = -3
 
-    # The seventeen exports of the C ABI.
+    # The twenty exports of the C ABI.
     EXPORTS = %w[
       iscrs_version
       iscrs_engine_new iscrs_engine_free
       iscrs_alloc iscrs_free
       iscrs_load_bundle iscrs_load_map iscrs_last_load_report
       iscrs_transliterate iscrs_transliterate_lang iscrs_transliterate_stage
+      iscrs_transliterate_each
+      iscrs_transliterate_reverse iscrs_transliterate_reverse_stage
       iscrs_map_count iscrs_has_map iscrs_map_names iscrs_map_info iscrs_run_map_tests
       iscrs_last_error
     ].freeze
@@ -157,6 +159,51 @@ module Interscript::Wasm
             with_input(text) do |tp, tl|
               with_optional_input(language) do |lp, ll|
                 call(:iscrs_transliterate_stage, @handle, np, nl, sp, sl, tp, tl, lp, ll, @cell, @cell + 4)
+              end
+            end
+          end
+        end
+      end
+    end
+
+    # Every result of the to-side `any(...)` alternatives
+    # (`iscrs_transliterate_each`), as the JSON array of strings the
+    # export returns, in Ruby's enumeration order (the first choice
+    # varies slowest). Optional language selection.
+    def transliterate_each(name, stage, text, language: nil)
+      string_export do
+        with_input(name) do |np, nl|
+          with_input(stage.to_s) do |sp, sl|
+            with_input(text) do |tp, tl|
+              with_optional_input(language) do |lp, ll|
+                call(:iscrs_transliterate_each, @handle, np, nl, sp, sl, tp, tl, lp, ll, @cell, @cell + 4)
+              end
+            end
+          end
+        end
+      end
+    end
+
+    # The loaded document REVERSED (`iscrs_transliterate_reverse`, stage
+    # `main`, no language selection): `Document#reverse` parity, the
+    # mode the `iscrs reverse` CLI runs.
+    def transliterate_reverse(name, text)
+      string_export do
+        with_input(name) do |np, nl|
+          with_input(text) { |tp, tl| call(:iscrs_transliterate_reverse, @handle, np, nl, tp, tl, @cell, @cell + 4) }
+        end
+      end
+    end
+
+    # One named stage of the document REVERSED
+    # (`iscrs_transliterate_reverse_stage`), optional language selection.
+    def transliterate_reverse_stage(name, stage, text, language: nil)
+      string_export do
+        with_input(name) do |np, nl|
+          with_input(stage.to_s) do |sp, sl|
+            with_input(text) do |tp, tl|
+              with_optional_input(language) do |lp, ll|
+                call(:iscrs_transliterate_reverse_stage, @handle, np, nl, sp, sl, tp, tl, lp, ll, @cell, @cell + 4)
               end
             end
           end

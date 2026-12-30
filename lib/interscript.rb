@@ -97,8 +97,8 @@ module Interscript
     end
 
     # Gives each possible value of the transliteration.
-    def transliterate_each(system_code, string, maps = {}, &block)
-      load(system_code, maps).call(string, each: true, &block)
+    def transliterate_each(system_code, string, maps = {}, compiler: default_compiler, &block)
+      load(system_code, maps, compiler: compiler).call(string, each: true, &block)
     end
 
     def transliterate_file(system_code, input_file, output_file, maps = {}, compiler: default_compiler)

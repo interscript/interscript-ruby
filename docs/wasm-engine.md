@@ -36,15 +36,17 @@ removed in the next major release — the version is the owner's call.
 | `transliterate(map, text)` | `iscrs_transliterate` (stage `main`) |
 | `language:` (ISC-WF-1 W3) | `iscrs_transliterate_lang` / `iscrs_transliterate_stage` |
 | a named `stage` | `iscrs_transliterate_stage` |
+| `each: true` / `transliterate_each` | `iscrs_transliterate_each` — every to-side `any(...)` alternative, in Ruby's enumeration order |
+| `reverse: true` | `iscrs_transliterate_reverse` / `iscrs_transliterate_reverse_stage` — the resolved document reversed (`Document#reverse` parity, the `iscrs reverse` mode) |
+| a reversed map name (`un-ell-Latn-Grek-…`) | the forward closure loaded by `Interscript::Wasm::Loader`, reversed by the engine (`DSL.parse` parity) |
 | `"a\|b"` composition | a's main stage, then b's — as the DSL's virtual map does |
 | dependency closures | `Interscript::Wasm::Loader` — see below |
 | `map_info`, `stage_names`, `map_dependencies`, `run_map_tests` | the engine's `MapInfo` / `TestReport` JSON |
 | `Interscript::WasmEngine.version` | the crate version that built the module |
 
-Not covered (the Regexp executor keeps them): `transliterate_each` /
-`each: true` (enumerating alternatives), and the synthesis of a *reverse*
-map from its forward (`un-Latn-Grek-…` for `un-ell-Grek-Latn-…`): a name
-the load path does not carry is `Interscript::MapNotFoundError`, on purpose.
+Not covered: legacy `.imp` maps (the engine runs `.isc` and `.iml` only),
+Ruby document nodes, and enumerating the alternatives of a reversed
+document (`reverse: true, each: true`).
 
 ## How maps reach the engine
 
@@ -77,7 +79,7 @@ cycle), `Interscript::SystemConversionError` (`unsupported:` constructs),
 
 ## The vendored module
 
-`lib/interscript/wasm/engine_capi.wasm` (2 535 491 bytes) is built from
+`lib/interscript/wasm/engine_capi.wasm` (2 567 593 bytes) is built from
 interscript-rs at a pinned commit; `lib/interscript/wasm/PROVENANCE.md`
 records the commit, the toolchain, the sha256 and the six-import object the
 host must satisfy. `spec/interscript/wasm/provenance_spec.rb` pins the bytes
