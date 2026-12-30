@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.9] — 2026-12-30
+
+### Added
+
+- `rababa config: "<model-id>"` resolves IMF model-id-shaped keys through
+  the models registry (`Interscript::ML::IMF.resolve`, verified cache hit
+  or sha256-verified download): `kind: plane` artifacts run the plane
+  K-pass model, IMF v1 zips the IMF v1 greedy decode. Registered legacy
+  configs (`"200"`) keep the `rababa` gem's CBHG path; unshaped keys keep
+  the legacy `No rababa config registered` error without touching the
+  index. The native and wasm engines report `Unsupported` for these
+  funcall maps and the map routes to the Ruby Interpreter (#926).
+
 ## [3.9.8] — 2026-12-30
 
 ### Added
