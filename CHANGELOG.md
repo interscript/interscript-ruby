@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.10] — 2026-12-31
+
 ### Added
 
 - The native engine serves `transliterate_each` / `each: true` (every
