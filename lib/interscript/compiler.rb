@@ -21,6 +21,14 @@ class Interscript::Compiler
   # Parse an ISC source file into an Interscript::Node::Document.
   # This bridges the new ISC format to the existing runtime.
   def self.parse_isc(path)
+    # The ISC parser (parsanol) is not Ractor-safe: refuse a non-main Ractor
+    # before its autoload (Ruby 3.3 cannot autoload in a Ractor at all).
+    unless Ractor.current.equal?(Ractor.main)
+      raise Interscript::SystemConversionError,
+        "the Ruby Interpreter's ISC parser (parsanol) cannot run in a non-main " \
+        "Ractor; parse and transliterate in the main Ractor"
+    end
+
     source = File.read(path, encoding: "UTF-8")
     filename = File.basename(path)
     tree = Interscript::Isc::Parser.parse(source, filename: filename)

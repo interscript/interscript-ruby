@@ -1,3 +1,5 @@
+require "yaml"
+
 module Interscript::ML
   class Model
     attr_accessor :model, :input_vocab, :target_vocab

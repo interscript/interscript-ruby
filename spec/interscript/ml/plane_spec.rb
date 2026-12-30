@@ -10,7 +10,7 @@ RSpec.describe Interscript::ML::PlaneModel do
 
   describe ".from_zip" do
     it "verifies member sha256s and rejects tampering" do
-      expect { described_class.from_zip(File.read(zip)) }.not_to raise_error
+      expect { described_class.from_zip(File.binread(zip)) }.not_to raise_error
       require "zip"
       require "stringio"
       src = Zip::File.open(zip)
@@ -91,14 +91,14 @@ RSpec.describe Interscript::ML::PlaneModel do
 
   describe "#translate" do
     it "runs the K-pass loop and renders one class per char" do
-      m = described_class.from_zip(File.read(zip))
+      m = described_class.from_zip(File.binread(zip))
       expect(m.k_passes).to eq(2)
       # MASK(4) -> 1 -> 2: with k=2 every position lands on damma
       expect(m.translate("كتب")).to eq("كُتُبُ")
     end
 
     it "keeps the skeleton byte-exact (round-trip)" do
-      m = described_class.from_zip(File.read(zip))
+      m = described_class.from_zip(File.binread(zip))
       text = "الرجل ثائر في البيت الكبير"
       out = m.translate(text)
       plain = out.chars.reject { |c| m.classes.include?(c) }.join
@@ -115,7 +115,7 @@ end
 
 RSpec.describe Interscript::ML::PlaneModel, "#translate preserve_diacritics" do
   let(:zip) { File.expand_path("../fixtures/tiny-plane.zip", __dir__) }
-  let(:m) { described_class.from_zip(File.read(zip)) }
+  let(:m) { described_class.from_zip(File.binread(zip)) }
   let(:plain_of) { ->(s) { s.chars.reject { |c| m.classes.include?(c) }.join } }
 
   it "default path unchanged by flag" do

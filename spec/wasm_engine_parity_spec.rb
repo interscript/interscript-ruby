@@ -27,7 +27,7 @@
 # embed specs in spec/interscript/wasm/ instead).
 
 require "interscript"
-require "json"
+require "yeptris"
 
 module WasmParity
   PARITY_MAPS = %w[
@@ -58,7 +58,7 @@ module WasmParity
   def rows
     @rows ||= begin
       path = golden_path
-      File.exist?(path) ? File.readlines(path, chomp: true).reject(&:empty?).map { |l| JSON.parse(l) } : nil
+      File.exist?(path) ? File.readlines(path, chomp: true).reject(&:empty?).map { |l| Yeptris::JSON.load(l) } : nil
     end
   end
 

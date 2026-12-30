@@ -34,6 +34,90 @@ runtime (`Interscript::ML`). Project purpose and direction:
   sibling `../interscript-rs` checkout, never a copy in this repo.
   `docs/wasm-engine.md` is the user-facing contract (loader, packaging,
   memory).
+- Ractors: the native extension is Ractor-safe (`rb_ext_ractor_safe` in
+  `ext/interscript_native/src/lib.rs` init, via `rb-sys`); per-Ractor state
+  lives in `Ractor.current[...]` — engine, `available?` memo, load path,
+  DSL parse cache, Stdlib treecache, ISC artifact, wasm runtime. The
+  gem-derived lookups (`map_gems`, `map_locations`, `map_aliases`, …) are
+  frozen `Ractor.make_shareable` values built eagerly at load on the main
+  Ractor (a Ractor cannot call rubygems), and `platform_os` is captured
+  there too (`Gem::Platform.local` memoises). The Ruby Interpreter's ISC
+  parser (parsanol) is NOT Ractor-safe: `Compiler.parse_isc` (before the
+  Isc autoload) and `Isc::Parser.parse_with_callbacks` refuse a non-main
+  Ractor with `SystemConversionError` (reversed names, `each:`,
+  `Interscript.parse` all land there). `.imp` maps (Ruby DSL) do run in a
+  Ractor. Ruby 3.3 cannot autoload or `require` in a Ractor: the bottom of
+  `lib/interscript.rb` calls `NativeEngine.available?` and resolves the
+  core autoloads (not Isc, not Compiler's optional children, not ML) at
+  load when `RUBY_VERSION` is 3.3.x; `available?` checks
+  `defined?(InterscriptNative)` first and never requires in a non-main
+  Ractor. WasmEngine and Wasm are preloaded only when `require "wasmtime"`
+  succeeds (the wasm engine is opt-in and loads yeptris; on musl
+  RubyGems resolves yeptris to the gnu gem). Spec:
+  `spec/interscript/ractor_spec.rb`.
+- rakelib/compile.rake's `define_compile_tasks` override must accept a
+  third argument: rake-compiler 1.3.4 passes the rbconfig file path (the
+  rb-sys-dock cross build resolves current rake-compiler).
+- Ruby 4.1 (4.1.0 final, released 2026-12-25): rb-sys 0.9.130 has no Rust
+  stable-API impl for 4.1, so the ext's rb-sys dependency enables
+  `stable-api-compiled-fallback` (Rust impl on 3.3–4.0, compiled stable
+  API on 4.1). The 4.1 platform binaries are cross-built against Ruby 4.1.0
+  final (verified on arm64-darwin: native engine, Regexp executor, ISC
+  parse, detect; the suite is 518/0 on 4.1.0). CI matrix runs 3.3, 3.4, 4.0,
+  4.1 — "4.1" resolves to the released 4.1.0 since ruby/setup-ruby v1.350.0
+  (ruby/setup-ruby#996). 4.1 is excluded on windows: setup-ruby has no
+  Windows 4.1 build. BUILD_RUBIES is "3.3,3.4,4.0,4.1". The cross build
+  uses the local `.github/actions/cross-gem-rcd` action (ported from
+  eikogram-svg-ruby): rb_sys 0.9.130 pins rake-compiler-dock = 1.12.0 (no
+  Ruby 4.1) and the published rbsys/*:docker-rake-compiler-dock-1.13 images
+  (1.13.0.rc1) fail to cross-build off x86_64-linux (their --build bundle
+  install compiles wasmtime-rb from source with the wrong linker; darwin cc
+  wrappers hit Exec format errors). The action rebuilds rb-sys's toolchain
+  image on ghcr.io/rake-compiler/rake-compiler-dock-image:1.13.0 (released
+  2026-12-26; its 4.1 cross ruby is Ruby 4.1.0 final), relaxes the
+  installed rb_sys gemspec to accept it, and resolves the Ruby set through
+  1.13.0's cross-rubies map (`ruby-versions: ${{ env.BUILD_RUBIES }}`). It
+  runs `rake native:$RUBY_TARGET gem` without bundler: the Rakefile skips
+  bundler/setup when RUBY_TARGET is set and guards its rspec require, so
+  rake loads in the bundle-less container. The 1.13.0 Linux images are
+  Ubuntu 22.04: the *-linux-gnu platform gems need glibc >= 2.34 (the
+  binaries' `.gnu.version_r` tops out at GLIBC_2.34 — RHEL 9, Debian 12,
+  Ubuntu 22.04+; Ubuntu 20.04 / Debian 11 users install the source gem,
+  `gem install interscript --platform=ruby`). Drop the action and go back
+  to oxidize-rb/actions/cross-gem once a released rb_sys depends on
+  rake-compiler-dock >= 1.13.0.
+- magnus is 0.9.5 from crates.io: its `rb_len_t` fix (Ruby 4.1's C API
+  takes `rb_len_t` — int64_t where `long` is 32-bit — so 0.9.4 did not
+  compile for x64-mingw-ucrt on 4.1) replaces the patched 0.9.4 copy
+  that was vendored until the 0.9.5 release. ruby/setup-ruby has no
+  Windows 4.1 build, so the x64-mingw-ucrt smoke has no 4.1 leg; the
+  gem's required_ruby_version is >= 3.3, < 4.2.dev on every platform.
+- windows-gnu native TLS: rustc >= 1.101 compiles `thread_local!` to
+  native PE TLS on *-windows-gnu, and since 1.98 Rust declares a tool
+  minimum of binutils 2.44 / GCC 14.2 there. The 1.13.0 cross image still ships
+  xpack mingw-w64-gcc 12.4.0 (binutils 2.42): the x64-mingw-ucrt .so
+  builds with it but segfaults at its first thread_local access (parsanol's
+  `RandomState` KEYS, reached from `map_dependencies`; 3.9.2's rustc 1.100
+  used the TlsAlloc-emulated path and was fine). The cross-gem-rcd action
+  replaces /xpack-mingw with xpack mingw-w64-gcc 15.2.0-2 (GCC 15.2,
+  binutils 2.45) for that platform. A Windows segfault at the first engine
+  call after a rustc bump is this, not a stack overflow: symbolize the
+  C-level backtrace's .so offsets against the built .so (it keeps DWARF).
+- Ruby 4.1 and parsanol: parsanol >= 1.8.20.6 pins rb-sys to git rev
+  abec4877 (Ruby 4.1 rb_matchext_struct fix); the earlier 1.8.20.2 gem
+  cannot build on 4.1. parsanol 1.8.21.6 cross-builds a Ruby 4.1 native
+  library into every Linux and macOS platform gem (parsanol#750), so on 4.1
+  the Regexp executor and ISC parsing run its native tier with the
+  published gem — the suite is 518/0 on 4.1.0 with no source build, and the
+  Gemfile no longer forces one. An older parsanol (< 1.8.21.6) runs the FFI
+  tier on 4.1: functional (517/518) but a parse error reports the outermost
+  sequence instead of the native tier's deepest expected set
+  (parsanol#752). parsanol's Windows gems stop at 4.0 (magnus's rb_len_t),
+  so Ruby 4.1 on Windows would be its FFI tier.
+- wasmtime 50.0.0 on Ruby 4.1 intermittently panics in its trap-handler
+  stack (core::ptr::eq(head, self)) when a wasm call runs in a Ractor
+  after the main Ractor used the native engine; the wasm Ractor spec
+  skips on 4.1.
 
 ## Laws
 

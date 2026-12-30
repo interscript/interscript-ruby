@@ -67,9 +67,13 @@ if Interscript::NativeEngine.available?
       }.to raise_error(Interscript::SystemConversionError, /enumerate alternatives/)
     end
 
-    it "raises, not routes, for what it cannot load" do
+    it "raises, not routes, for a funcall the build cannot run" do
+      # The map loads (the rababa funcall is a recognised funcall since
+      # engine 0.4.5); the gem's engine carries no ml feature, so the run
+      # is what raises in strict mode.
+      engine = described_class.call("var-ara-Arab-Arab-rababa")
       expect {
-        described_class.call("var-ara-Arab-Arab-rababa")
+        engine.call("قطر")
       }.to raise_error(Interscript::SystemConversionError, /funcall/)
     end
   end

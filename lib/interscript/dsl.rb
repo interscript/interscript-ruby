@@ -1,11 +1,16 @@
 require "yaml"
 
 module Interscript::DSL
-  @cache = {}
+  # The parse cache is per-Ractor: a cached document holds Ruby objects a
+  # Ractor cannot share, so each Ractor caches its own parses.
+  def self.cache
+    Ractor.current[:interscript_dsl_cache] ||= {}
+  end
+
   def self.parse(map_name, reverse: true)
     # map name aliases? here may be a place to wrap it
 
-    return @cache[map_name] if @cache[map_name]
+    return cache[map_name] if cache[map_name]
 
     # This is a composition, so let's make a new virtual map
     # that calls all maps in a sequence.
@@ -24,7 +29,7 @@ module Interscript::DSL
         }
       end.node
 
-      return @cache[map_name] = doc
+      return cache[map_name] = doc
     end
 
     path = begin
@@ -34,7 +39,7 @@ module Interscript::DSL
       begin
         raise e if reverse == false # Protect from an infinite loop
         reverse_name = Interscript::Node::Document.reverse_name(map_name)
-        return @cache[map_name] = parse(reverse_name, reverse: false).reverse
+        return cache[map_name] = parse(reverse_name, reverse: false).reverse
       rescue Interscript::MapNotFoundError
         raise e
       end
@@ -42,7 +47,7 @@ module Interscript::DSL
     # ISC documents route through the ISC parser, not the .imp DSL.
     # The parse is expensive (the whole grammar over the map) — cache it like
     # the .imp path does, or every transliterate call re-parses the map.
-    return @cache[map_name] = Interscript::Compiler.parse_isc(path) if path.end_with?(".isc")
+    return cache[map_name] = Interscript::Compiler.parse_isc(path) if path.end_with?(".isc")
 
     library = path.end_with?(".iml")
 
@@ -97,7 +102,7 @@ module Interscript::DSL
     end
     obj.node.metadata = md.node
 
-    @cache[map_name] = obj.node
+    cache[map_name] = obj.node
   end
 end
 

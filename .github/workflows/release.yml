@@ -26,6 +26,7 @@ on:
       - "lib/interscript_native.rb"
       - "lib/interscript/native_engine.rb"
       - ".github/workflows/release.yml"
+      - ".github/actions/**"
   workflow_dispatch:
 
 permissions:
@@ -39,7 +40,7 @@ env:
   # One binary per Ruby minor inside each platform gem: a binary built
   # against Ruby 3.3 loaded on 3.4 but failed on 4.0. rake-compiler stamps
   # each gem with the Ruby range it was built for.
-  BUILD_RUBIES: "3.3,3.4,4.0"
+  BUILD_RUBIES: "3.3,3.4,4.0,4.1"
   # The engine is a git dependency of the extension
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
   # The check every built gem passes: a real map through the gem's public
@@ -86,7 +87,16 @@ jobs:
         with:
           ruby-version: "3.3"
 
-      - uses: oxidize-rb/actions/cross-gem@v1
+      # Ruby 4.1 platform gems: rb_sys 0.9.130 pins rake-compiler-dock
+      # = 1.12.0 (whose cross-rubies map has no Ruby 4.1). The local
+      # cross-gem-rcd action rebuilds rb-sys's toolchain image on the
+      # released rake-compiler-dock 1.13.0 base (Ruby 4.1.0 final is its
+      # 4.1 cross ruby) and resolves the Ruby set through its cross-rubies
+      # map. Note the 1.13.0 release: the *-linux-gnu images moved to
+      # Ubuntu 22.04, so the Linux glibc platform gems need glibc >= 2.34.
+      # Drop the action and go back to oxidize-rb/actions/cross-gem once a
+      # rb_sys release depends on rake-compiler-dock >= 1.13.0.
+      - uses: ./.github/actions/cross-gem-rcd
         with:
           platform: ${{ matrix.platform }}
           ruby-versions: ${{ env.BUILD_RUBIES }}
@@ -106,10 +116,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # "4.1" resolves to the released Ruby 4.1.0 since ruby/setup-ruby
+        # v1.350.0 (ruby/setup-ruby#996); before that it was 4.1.0-preview2.
+        # The 4.1 smoke legs are the proof that the cross-built 4.1 binary
+        # loads on the released Ruby.
         ruby:
           - "3.3"
           - "3.4"
           - "4.0"
+          - "4.1"
         platform:
           - x86_64-linux
           - aarch64-linux
@@ -127,6 +142,11 @@ jobs:
             os: macos-15-intel
           - platform: x64-mingw-ucrt
             os: windows-latest
+        exclude:
+          # ruby/setup-ruby has no Windows build for Ruby 4.1 yet
+          # (windows-versions.json has no 4.1 entry)
+          - platform: x64-mingw-ucrt
+            ruby: "4.1"
     steps:
       - uses: ruby/setup-ruby@v1
         with:

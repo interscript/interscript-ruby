@@ -21,8 +21,15 @@ gem install interscript
 The gem carries its engine. It is precompiled for the common platforms
 (x86_64-linux, x86_64-linux-musl, aarch64-linux, aarch64-linux-musl,
 arm64-darwin, x86_64-darwin, x64-mingw-ucrt; one binary per Ruby minor,
-3.3 / 3.4 / 4.0); elsewhere it builds from source and needs `cargo`.
+3.3 / 3.4 / 4.0 / 4.1); elsewhere it builds from
+source and needs `cargo`. The Linux glibc platform gems need glibc 2.34 or
+newer (RHEL 9, Debian 12, Ubuntu 22.04+); on an older distribution install
+the source gem: `gem install interscript --platform=ruby`.
 Details: link:docs/native-engine.md[docs/native-engine.md].
+
+On Ruby 4.1, parsanol 1.8.21.6 or newer carries the Ruby 4.1 native library
+that the Regexp executor and the ISC parser use (`gem install parsanol`
+resolves to it); an older parsanol runs its FFI tier on 4.1.
 
 == Transliterate
 
@@ -66,6 +73,28 @@ link:docs/native-engine.md[docs/native-engine.md].
 wasmtime-rb — is deprecated: the native engine made it redundant. It warns
 when selected and is removed in the next major release. Details:
 link:docs/wasm-engine.md[docs/wasm-engine.md].
+
+== Ractors
+
+The gem works in Ractors where its engines do. The native extension
+declares itself Ractor-safe and every Ractor gets its own engine, load path
+and parse caches (the gem-derived map-gem lookups are frozen and shared),
+so several Ractors can transliterate concurrently:
+
+[source,ruby]
+----
+ractors = ["Антон", "Кириллица"].map do |text|
+  Ractor.new(text) { |t| Interscript.transliterate("bgnpcgn-ukr-Cyrl-Latn-2019", t) }
+end
+# Ruby 4.0+: ractor.value; Ruby 3.x: ractor.take
+----
+
+The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a reversed
+map name, `transliterate_each` or `Interscript.parse` in a non-main Ractor
+raises `Interscript::SystemConversionError` naming the limit. Legacy `.imp`
+maps (Ruby DSL, no parsanol) run in a Ractor. On Ruby 3.3, where a Ractor
+cannot autoload or `require`, requiring `interscript` loads the native
+extension and the core code on the main Ractor; Ruby 3.4+ loads lazily.
 
 == Workflow extension (ISC-WF-1)
 

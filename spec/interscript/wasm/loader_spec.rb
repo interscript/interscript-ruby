@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "tmpdir"
 require "interscript"
 require "support/wasm_runtime"
@@ -21,7 +21,7 @@ RSpec.describe Interscript::Wasm::Loader do
       runtime = Interscript::Wasm::Runtime.new
       loaded = described_class.load_closure(runtime, "wf1-dependent")
       expect(loaded).to eq(["wf1-base", "wf1-dependent"])
-      expect(JSON.parse(runtime.map_names)).to contain_exactly("wf1-base", "wf1-dependent")
+      expect(Yeptris::JSON.load(runtime.map_names)).to contain_exactly("wf1-base", "wf1-dependent")
       expect(runtime.transliterate("wf1-dependent", "กะาิ")).to eq("gaāิ")
     end
 
@@ -73,6 +73,43 @@ RSpec.describe Interscript::Wasm::Loader do
         begin
           expect { described_class.locate("ld-legacy") }
             .to raise_error(Interscript::SystemConversionError, /legacy \.imp map/)
+        ensure
+          Interscript.load_path.delete(dir)
+        end
+      end
+    end
+  end
+
+  describe ".canonical_name" do
+    it "falls back to the reverse-name sibling, and keeps the original error otherwise" do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "ld-rev-Cyrl-Latn-1.isc"),
+          'system "T:ld-rev-Cyrl-Latn:1" { stage main { sub "б" "b" } }')
+        Interscript.load_path.unshift(dir)
+        begin
+          expect(described_class.canonical_name("ld-rev-Cyrl-Latn-1")).to eq("ld-rev-Cyrl-Latn-1")
+          expect(described_class.canonical_name("ld-rev-Latn-Cyrl-1")).to eq("ld-rev-Cyrl-Latn-1")
+          expect { described_class.canonical_name("ld-rev-nope-1") }
+            .to raise_error(Interscript::MapNotFoundError, /ld-rev-nope-1/)
+        ensure
+          Interscript.load_path.delete(dir)
+        end
+      end
+    end
+
+    it "a real map wins over an already-loaded reverse-name sibling" do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "ld-pair-Cyrl-Latn-1.isc"),
+          'system "T:ld-pair-Cyrl-Latn:1" { stage main { sub "б" "b" } }')
+        File.write(File.join(dir, "ld-pair-Latn-Cyrl-1.isc"),
+          'system "T:ld-pair-Latn-Cyrl:1" { stage main { sub "b" "β" } }')
+        Interscript.load_path.unshift(dir)
+        begin
+          runtime = Interscript::Wasm::Runtime.new
+          expect(described_class.load_closure(runtime, "ld-pair-Cyrl-Latn-1")).to eq(["ld-pair-Cyrl-Latn-1"])
+          expect(runtime.transliterate("ld-pair-Cyrl-Latn-1", "б")).to eq("b")
+          expect(described_class.load_closure(runtime, "ld-pair-Latn-Cyrl-1")).to eq(["ld-pair-Latn-Cyrl-1"])
+          expect(runtime.transliterate("ld-pair-Latn-Cyrl-1", "b")).to eq("β")
         ensure
           Interscript.load_path.delete(dir)
         end
