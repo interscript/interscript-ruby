@@ -87,11 +87,12 @@ RSpec.describe Interscript::Stdlib::Functions do
 
   describe ".rababa (without registered config)" do
     it "raises ExternalUtilError naming the missing config" do
-      # A name that cannot be registered: the sweep's load path puts the
-      # monorepo's rababa-configs in scope, where "default" exists.
-      expect { described_class.rababa("كتب", config: "no-such-config") }.to raise_error(
+      # A key shaped like an IMF model id resolves as a model id instead
+      # (see spec/interscript/ml/rababa_model_id_spec.rb); an unshaped
+      # key keeps the legacy named error without touching the index.
+      expect { described_class.rababa("كتب", config: "999") }.to raise_error(
         Interscript::ExternalUtilError,
-        /No rababa config registered under 'no-such-config'/
+        /No rababa config registered under '999'/
       )
     end
   end

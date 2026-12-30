@@ -28,6 +28,12 @@ RSpec.describe Interscript::ML::IMF do
       expect(model.id).to eq("tiny-1.0")
     end
 
+    it "reports the artifact kind: imf_v1 for the IMF zip, plane for the plane zip" do
+      plane_zip = File.expand_path("../fixtures/tiny-plane.zip", __dir__)
+      expect(described_class.artifact_kind(zip_path)).to eq(:imf_v1)
+      expect(described_class.artifact_kind(plane_zip)).to eq(:plane)
+    end
+
     it "decodes a real zip against the shared golden set", :e2e do
       zip = ENV["SECRYST_E2E_ZIP"]
       golden = ENV["SECRYST_GOLDEN"]
