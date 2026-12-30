@@ -20,14 +20,20 @@ RSpec.describe "rababa funcall with an IMF model id config" do
   around do |example|
     saved_index = ENV["INTERSCRIPT_ML_INDEX"]
     saved_cache = ENV["INTERSCRIPT_ML_CACHE"]
-    Dir.mktmpdir("rababa-model-id") do |tmp|
-      @tmp = tmp
-      example.run
-    end
+    tmp = Dir.mktmpdir("rababa-model-id")
+    @tmp = tmp
+    example.run
   ensure
     ENV["INTERSCRIPT_ML_INDEX"] = saved_index
     ENV["INTERSCRIPT_ML_CACHE"] = saved_cache
     Interscript::Stdlib::Functions::RababaAdapter.reset_cache
+    begin
+      FileUtils.remove_entry(tmp) if tmp
+    rescue SystemCallError
+      # Windows: rubyzip's finalizer can still hold a cached zip open when
+      # the example ends (the quirk imf_spec skips); the temp dir is
+      # disposable.
+    end
   end
 
   before { Interscript::Stdlib::Functions::RababaAdapter.reset_cache }
