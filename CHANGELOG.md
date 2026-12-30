@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The native engine serves `transliterate_each` / `each: true` (every
+  to-side `any(...)` alternative in Ruby's enumeration order), reverse
+  mode (`call(text, reverse: true)`, the resolved document reversed —
+  `Document#reverse` parity), reversed map names (`un-ell-Latn-Grek-…`,
+  through the forward document's closure), named stages and
+  `Interscript.detect` through the magnus binding
+  (`transliterate_each[_stage]`, `transliterate_reverse[_stage]`,
+  `detect`). `Interscript.transliterate_each` runs natively.
+- The native engine moves to interscript 0.4.8 (crates.io): the
+  reverse-mode surface (`Engine::reverse_stage`) and the precompiled
+  bundle fast path; the binding pins `interscript_rs` 0.4.8 and
+  `Cargo.lock` is reseeded from the engine's own lock.
+
+### Changed
+
+- The Regexp executor (`Interscript::Interpreter`) is now only the
+  fallback: legacy `.imp` maps, ML funcall maps (rababa / secryst — the
+  gem's engine carries no `ml` feature) and an absent extension.
+  Reversed map names and `each:` enumeration are no longer routed to
+  it; `Interscript::NativeEngine#call` also takes `reverse:` like the
+  deprecated wasm engine. The detector ranks native candidates inside
+  the engine (Levenshtein, ties by map id); a custom `distance_computer`
+  or another compiler keeps the Ruby loop. Reversed map names,
+  `transliterate_each` and `detect` now work in a Ractor.
+
 ## [3.9.9] — 2026-12-30
 
 ### Added

@@ -63,11 +63,12 @@ Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица")
 ----
 
 A map the engine cannot serve is handed to the Regexp executor
-(`Interscript::Interpreter`) automatically — a reversed map name, an ML
-funcall, `transliterate_each` — and so is everything when the extension is
-absent (JRuby, TruffleRuby). `compiler: Interscript::Interpreter` selects
-the Regexp executor explicitly. Details:
-link:docs/native-engine.md[docs/native-engine.md].
+(`Interscript::Interpreter`) automatically — a legacy `.imp` map, an ML
+funcall map (rababa / secryst) — and so is everything when the extension is
+absent (JRuby, TruffleRuby). Everything else — named stages, `language:`,
+`each:` enumeration, `reverse: true`, reversed map names and `detect` —
+runs natively. `compiler: Interscript::Interpreter` selects the Regexp
+executor explicitly. Details: link:docs/native-engine.md[docs/native-engine.md].
 
 `Interscript::WasmEngine` — the same engine as WebAssembly, under
 wasmtime-rb — is deprecated: the native engine made it redundant. It warns
@@ -89,9 +90,11 @@ end
 # Ruby 4.0+: ractor.value; Ruby 3.x: ractor.take
 ----
 
-The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a reversed
-map name, `transliterate_each` or `Interscript.parse` in a non-main Ractor
-raises `Interscript::SystemConversionError` naming the limit. Legacy `.imp`
+The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe:
+`Interscript.parse`, or a map that routes to the Interpreter from an ISC
+source (an ML funcall), in a non-main Ractor raises
+`Interscript::SystemConversionError` naming the limit. Reversed map names,
+`transliterate_each` and `detect` run natively in a Ractor. Legacy `.imp`
 maps (Ruby DSL, no parsanol) run in a Ractor. On Ruby 3.3, where a Ractor
 cannot autoload or `require`, requiring `interscript` loads the native
 extension and the core code on the main Ractor; Ruby 3.4+ loads lazily.

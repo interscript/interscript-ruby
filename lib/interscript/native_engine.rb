@@ -14,10 +14,12 @@
 #   TruffleRuby), INTERSCRIPT_NATIVE=0 at install time, a checkout that has
 #   not run `rake compile`;
 # - a map or its dependency closure does not load natively: a legacy .imp
-#   map, a construct the core does not cover (an ML funcall);
-# - a name the engine cannot locate: a reversed map name (Latn-Cyrl for a
-#   Cyrl-Latn map), which the Ruby DSL serves;
-# - `each: true` (enumerating alternatives), which is not an engine surface.
+#   map, a construct the core does not cover (an ML funcall).
+#
+# Everything else is the engine's: transliteration, named stages and
+# `language:` selection, `each: true` alternative enumeration, `reverse:
+# true`, reversed map names (`Latn-Cyrl` for a `Cyrl-Latn` map, loaded
+# through the forward closure and run reversed), and the detector.
 #
 # A compiled engine tells which of the two serves it (#native?,
 # #fallback_reason). `strict` switches the routing off: what the engine
@@ -104,25 +106,41 @@ class Interscript::NativeEngine < Interscript::Compiler
 
   # Transliterate `str` through the map: stage `main` by default, no
   # language selection unless `language:` names one (ISC-WF-1 W3).
-  def call(str, stage = :main, each: false, language: nil, &block)
-    if @fallback
-      return @fallback.call(str, stage, each: each, language: language, &block)
-    end
+  #
+  # `each: true` yields every result of the to-side `any(...)`
+  # alternatives to the block, or returns an Enumerator — Ruby's
+  # enumeration order, the first choice varying slowest.
+  #
+  # `reverse: true` runs the resolved document reversed
+  # (`Document#reverse` parity — the `iscrs reverse` mode).
+  def call(str, stage = :main, each: false, language: nil, reverse: false, &block)
+    return @fallback.call(str, stage, each: each, language: language, &block) if @fallback && !reverse
+    return reversed_fallback_call(str, stage, each: each, language: language, &block) if @fallback
 
     if each
-      if self.class.strict
+      if reverse
         raise Interscript::SystemConversionError,
-          "the native engine does not enumerate alternatives (each:); use Interscript::Interpreter"
+          "the native engine does not enumerate alternatives of a reversed document"
       end
-      fall_back!("each: true (enumerating alternatives) is not a native engine surface")
-      return @fallback.call(str, stage, each: each, language: language, &block)
+      enum = Enumerator.new do |y|
+        each_output(str, stage, language) { |out| y << out }
+      rescue => e
+        # Matched by name, not by a rescue clause's constant: the extension
+        # is loaded here, but the convention keeps every boundary uniform.
+        raise unless e.class.name.start_with?("InterscriptNative::")
+
+        raise wrap_error(e)
+      end
+      return block_given? ? enum.each(&block) : enum
     end
 
     text = utf8(str)
     if @map_names.length == 1
+      return reverse_transliterate(@map_names.first, text, stage, language) if reverse
+
       transliterate(@map_names.first, text, stage, language)
     else
-      compose(text, stage)
+      reverse ? compose_reverse(text, stage) : compose(text, stage)
     end
   rescue => e
     # Matched by name, not by a rescue clause's constant: the extension may
@@ -135,17 +153,16 @@ class Interscript::NativeEngine < Interscript::Compiler
   # Load every map of the closure that is not loaded yet, dependencies
   # first. The closure is walked with the binding's `map_dependencies`
   # (the engine's own parser helper) — no Ruby parsing, no re-implemented
-  # grammar.
+  # grammar. Returns the canonical name (#canonical_name).
   def compile(map_name)
     @map_names = map_name.split("|").map(&:strip)
-    @map_names.each { |name| load_closure(name) }
+    @canonical_names = @map_names.map { |name| load_closure(name) }
     self
   end
 
   # Native when the map's closure loads, the Regexp executor otherwise.
-  # A name the engine cannot locate goes there too: a reversed map name
-  # (Latn-Cyrl for a Cyrl-Latn map) is served by the Ruby DSL, which raises
-  # the same error for a name that exists in neither direction.
+  # A name the load path cannot resolve in either direction is the Ruby
+  # DSL's to reject: its error is the same MapNotFoundError.
   def compile_with_routing(map_name)
     @map_names = map_name.split("|").map(&:strip)
 
@@ -155,7 +172,7 @@ class Interscript::NativeEngine < Interscript::Compiler
     end
 
     compile(map_name)
-    refuse_unsupported_funcall!(map_name)
+    refuse_unsupported_funcall!(@canonical_names.first) if @map_names.length == 1
     self
   rescue Interscript::SystemConversionError, Interscript::MapNotFoundError => e
     fall_back!(e.message)
@@ -180,19 +197,19 @@ class Interscript::NativeEngine < Interscript::Compiler
   # dependencies, languages, tests) as a Hash.
   def map_info
     native_only!(:map_info)
-    self.class.engine.info(@map_names.last)
+    self.class.engine.info(@canonical_names.last)
   end
 
   # The stages `transliterate_stage` accepts.
   def stage_names
     native_only!(:stage_names)
-    self.class.engine.info(@map_names.last)["stages"]
+    self.class.engine.info(@canonical_names.last)["stages"]
   end
 
   # The dependency documents the engine resolved the map against.
   def map_dependencies
     native_only!(:map_dependencies)
-    self.class.engine.info(@map_names.last)["dependencies"]
+    self.class.engine.info(@canonical_names.last)["dependencies"]
   end
 
   # The map's own embedded tests as the engine's report
@@ -219,16 +236,19 @@ class Interscript::NativeEngine < Interscript::Compiler
   end
 
   def load_closure(name, chain = [])
-    return if self.class.engine.has_map?(name)
+    return name if self.class.engine.has_map?(name)
 
-    if chain.include?(name)
-      raise Interscript::MapLogicError, "dependency cycle: #{(chain + [name]).join(" -> ")}"
+    canonical = canonical_name(name)
+    return canonical if self.class.engine.has_map?(canonical)
+
+    if chain.include?(canonical)
+      raise Interscript::MapLogicError, "dependency cycle: #{(chain + [canonical]).join(" -> ")}"
     end
 
-    path = Interscript.locate(name)
+    path = Interscript.locate(canonical)
     if path.end_with?(".imp")
       raise Interscript::SystemConversionError,
-        "#{name} is a legacy .imp map (Ruby DSL); the native engine runs .isc and .iml only"
+        "#{canonical} is a legacy .imp map (Ruby DSL); the native engine runs .isc and .iml only"
     end
 
     source = File.read(path, encoding: "UTF-8")
@@ -237,13 +257,34 @@ class Interscript::NativeEngine < Interscript::Compiler
     rescue InterscriptNative::Error
       {} # an unparseable source: let load_map raise with the parse details
     end
-    deps.each_key { |dependency| load_closure(dependency, chain + [name]) }
+    deps.each_key { |dependency| load_closure(dependency, chain + [canonical]) }
 
     begin
-      self.class.engine.load_map(name, source)
+      self.class.engine.load_map(canonical, source)
     rescue InterscriptNative::Error => e
       raise wrap_error(e)
     end
+    canonical
+  end
+
+  # The name the load path carries the source for: `name` itself, or — when
+  # the load path has no such map — its reverse-name sibling, which the
+  # engine resolves and runs reversed (`DSL.parse` parity for a reversed map
+  # name). A real map wins over a reversed sibling. Raises the original
+  # MapNotFoundError when neither spelling is on the load path.
+  def canonical_name(name)
+    Interscript.locate(name)
+    name
+  rescue Interscript::MapNotFoundError => e
+    reversed = Interscript::Node::Document.reverse_name(name)
+    raise e if reversed == name
+
+    begin
+      Interscript.locate(reversed)
+    rescue Interscript::MapNotFoundError
+      raise e
+    end
+    reversed
   end
 
   # The binding's typed errors become the gem's. Its messages for the
@@ -281,6 +322,70 @@ class Interscript::NativeEngine < Interscript::Compiler
     end
 
     @map_names.reduce(text) { |str, name| self.class.engine.transliterate(name, str) }
+  end
+
+  # Each result of a single map, in Ruby's enumeration order.
+  def each_for(name, text, stage, language)
+    engine = self.class.engine
+    if stage.to_s == "main" && language.nil?
+      engine.transliterate_each(name, text)
+    else
+      engine.transliterate_each_stage(name, stage.to_s, text, language&.to_s)
+    end
+  end
+
+  # Each result over a "a|b" composition: the alternatives of a's main
+  # stage, each run through b's, in Ruby's product order (a's choice
+  # varies slowest). A language selection is inert on the virtual map.
+  def each_output(str, stage, language, &block)
+    text = utf8(str)
+    if @map_names.length == 1
+      each_for(@map_names.first, text, stage, language).each(&block)
+    else
+      unless stage.to_s == "main"
+        raise Interscript::MapLogicError, %(stage "#{stage}" not found in #{@map_names.join("|")})
+      end
+
+      @map_names.reduce([text]) do |results, name|
+        results.flat_map { |result| each_for(name, result, "main", nil) }
+      end.each(&block)
+    end
+  end
+
+  # One map's document REVERSED: `reverse_stage` with stage `main` and no
+  # language selection, or the named stage.
+  def reverse_transliterate(name, text, stage, language)
+    engine = self.class.engine
+    if stage.to_s == "main" && language.nil?
+      engine.transliterate_reverse(name, text)
+    else
+      engine.transliterate_reverse_stage(name, stage.to_s, text, language&.to_s)
+    end
+  end
+
+  # "a|b" reversed: the virtual document runs the reversed documents in
+  # reverse order (Document#reverse parity); a selection is inert on it.
+  def compose_reverse(text, stage)
+    unless stage.to_s == "main"
+      raise Interscript::MapLogicError, %(stage "#{stage}" not found in #{@map_names.join("|")})
+    end
+
+    @map_names.reverse.reduce(text) { |str, name| self.class.engine.transliterate_reverse(name, str) }
+  end
+
+  # A fallback map's `reverse: true`: the Ruby document reversed, through
+  # the Regexp executor that serves the map (`DSL.parse` composition and
+  # reversed-name parity included).
+  def reversed_fallback_call(str, stage, each:, language:, &block)
+    if each
+      raise Interscript::SystemConversionError,
+        "the native engine does not enumerate alternatives of a reversed document"
+    end
+
+    @reversed_fallback ||= Interscript::Interpreter.call(
+      Interscript::DSL.parse(@map_names.join("|")).reverse
+    )
+    @reversed_fallback.call(str, stage, each: false, language: language, &block)
   end
 
   # Strings cross the boundary as UTF-8 (the engine replaces invalid

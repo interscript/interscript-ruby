@@ -29,9 +29,13 @@ automatically — the routing the TypeScript runtime gives its host:
 | when | why |
 | --- | --- |
 | the extension is absent | JRuby and TruffleRuby cannot carry it; `INTERSCRIPT_NATIVE=0` at install time; a checkout that has not run `rake compile` |
-| a map or its closure does not load natively | a legacy `.imp` map, a construct the core does not cover (an ML funcall) |
-| a name the engine cannot locate | a reversed map name (`Latn-Cyrl` for a `Cyrl-Latn` map), which the Ruby DSL serves |
-| `each: true` | `transliterate_each` enumerates alternatives; not an engine surface |
+| a legacy `.imp` map | the engine runs `.isc` and `.iml` only |
+| an ML funcall map | the engine build carries no `ml` feature (rababa / secryst); the Regexp executor's `Interscript::ML` path serves it |
+| a name the load path carries in neither direction | `MapNotFoundError` (a reversed map name is served natively — see below) |
+
+Everything else is the engine's, through the binding: `transliterate`,
+named stages, `language:` selection (ISC-WF-1 W3), `transliterate_each` /
+`each: true`, `reverse: true`, reversed map names, and the detector.
 
 A compiled engine says which of the two serves it:
 
@@ -46,8 +50,8 @@ engine.fallback_reason  # => nil — or why the Regexp executor serves it
 the engine cannot do then raises — which is how the parity gate runs, so a
 fallback cannot pass for native output.
 
-The pure-Ruby executor stays the fallback until the core covers `reverse()`
-and ML funcalls; its own retirement is a separate decision.
+The pure-Ruby executor is now only the fallback for the cases above; its
+retirement is a separate decision.
 
 ## Installing
 
@@ -116,9 +120,25 @@ loaded maps; a call is one extension call. The loader finds sources with
 binding's `map_dependencies` — the engine's own parser helper — so no Ruby
 parsing happens on this path.
 
+| surface | binding method |
+| --- | --- |
+| `transliterate`, `language:`, named stage | `transliterate`, `transliterate_lang`, `transliterate_stage` |
+| `transliterate_each` / `each: true` — every to-side `any(...)` alternative in Ruby's enumeration order | `transliterate_each`, `transliterate_each_stage` |
+| `call(text, reverse: true)` — the resolved document reversed (`Document#reverse` parity) | `transliterate_reverse`, `transliterate_reverse_stage` |
+| reversed map name (`un-ell-Latn-Grek-…`) — the forward closure is loaded and the engine runs it reversed (`DSL.parse` parity; a real map wins over a sibling) | the engine's own reverse-name resolve |
+| `Interscript.detect` — candidates loaded into the engine and ranked by Levenshtein, ties by map id | `detect` |
+| `"a\|b"` composition — a's main stage, then b's (reversed: b's reversed, then a's) | composed on the Ruby side |
+
 `#map_info` (name, system_code, stages, rulesets, dependencies,
 languages, tests), `#stage_names`, `#map_dependencies` and
 `#run_map_tests` expose what the engine knows about the loaded map.
+
+`transliterate_each` and `reverse: true` cannot be combined: enumerating the
+alternatives of a reversed document raises `Interscript::SystemConversionError`.
+`Interscript::Detector` routes through the binding's `detect` when the
+native engine is the selected compiler, is loaded, and the distance metric
+is its Levenshtein default; a custom `distance_computer` or another
+compiler keeps the Ruby loop.
 
 Errors keep the gem's typed hierarchy: `Interscript::MapNotFoundError`,
 `Interscript::MapLogicError`, `Interscript::SystemConversionError`.
@@ -150,11 +170,12 @@ Ractor-shareable values built on the main Ractor at load. Concurrent
 Ractors transliterate independently, through the same public API
 (`Ractor#take` on Ruby 3.x, `Ractor#value` on Ruby 4.0+).
 
-The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a map that
-needs the fallback from an ISC source — a reversed map name, `each:`
-enumeration — raises `Interscript::SystemConversionError` in a non-main
-Ractor. Legacy `.imp` maps (Ruby DSL, no parsanol) run in a Ractor.
-`spec/interscript/ractor_spec.rb` covers all of this.
+The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe:
+`Interscript.parse`, and a map that routes to the Interpreter from an ISC
+source (an ML funcall map), raise `Interscript::SystemConversionError` in a
+non-main Ractor. Reversed map names, `each:` enumeration and `detect` run
+natively and work in a Ractor. Legacy `.imp` maps (Ruby DSL, no parsanol)
+run in a Ractor. `spec/interscript/ractor_spec.rb` covers all of this.
 
 On Ruby 3.3 a Ractor cannot autoload or `require`: `require "interscript"`
 loads the native extension and resolves the core autoloads (Compiler,

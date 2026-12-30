@@ -93,6 +93,24 @@ if defined?(Ractor)
           Interscript.detect("привет", "privet", map_pattern: "icao-ukr-*", multiple: true)
         )
       end
+
+      it "serves reversed map names in a Ractor" do
+        out = ractor_value(Ractor.new do
+          Interscript.transliterate("bgnpcgn-ukr-Latn-Cyrl-2019", "Anton")
+        end)
+
+        expect(out).to eq("Антон")
+      end
+
+      it "enumerates alternatives in a Ractor" do
+        expected = Interscript.transliterate_each("bgnpcgn-syc-Syrc-Latn-2011", "ܘ").to_a
+        out = ractor_value(Ractor.new do
+          Interscript.transliterate_each("bgnpcgn-syc-Syrc-Latn-2011", "ܘ").to_a
+        end)
+
+        expect(expected.length).to be > 1
+        expect(out).to eq(expected)
+      end
     end
 
     describe "the wasm engine" do
@@ -139,27 +157,7 @@ if defined?(Ractor)
     end
 
     describe "the Ruby Interpreter's ISC parser" do
-      it "refuses a reversed map name in a non-main Ractor with a named error" do
-        message = ractor_value(Ractor.new do
-          Interscript.transliterate("bgnpcgn-ukr-Latn-Cyrl-2019", "Anton")
-        rescue Interscript::SystemConversionError => e
-          e.message
-        end)
-
-        expect(message).to match(/cannot run in a non-main Ractor/)
-      end
-
-      it "refuses each: enumeration in a non-main Ractor the same way" do
-        message = ractor_value(Ractor.new do
-          Interscript.transliterate_each("bgnpcgn-ukr-Cyrl-Latn-2019", "Антон").to_a
-        rescue Interscript::SystemConversionError => e
-          e.message
-        end)
-
-        expect(message).to match(/cannot run in a non-main Ractor/)
-      end
-
-      it "refuses Interscript.parse in a non-main Ractor the same way" do
+      it "refuses Interscript.parse in a non-main Ractor with a named error" do
         message = ractor_value(Ractor.new do
           Interscript.parse("bgnpcgn-ukr-Cyrl-Latn-2019")
         rescue Interscript::SystemConversionError => e

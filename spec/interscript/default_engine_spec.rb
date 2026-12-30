@@ -34,23 +34,25 @@ RSpec.describe "the default engine" do
     expect(engine.native?).to be true
   end
 
-  it "routes each: to the Regexp executor" do
+  it "serves each: natively" do
+    skip "the native engine is not built" unless Interscript::NativeEngine.available?
+
     engine = Interscript.load(russian, {})
     outs = []
     engine.call("Кириллица", each: true) { |out| outs << out }
     expect(outs).to eq(["Kirillica"])
-    expect(engine.native?).to be false
+    expect(engine.native?).to be true
+    expect(engine.fallback_reason).to be_nil
   end
 
   it "says why a map was routed" do
     skip "the native engine is not built" unless Interscript::NativeEngine.available?
 
-    engine = Interscript.load(russian, {})
-    engine.call("Кириллица", each: true) { nil }
-    expect(engine.fallback_reason).to match(/each: true/)
+    engine = Interscript.load("var-ara-Arab-Arab-rababa")
+    expect(engine.fallback_reason).to match(/funcall/)
   end
 
-  it "routes a map the core cannot load to the Regexp executor" do
+  it "routes a map the core cannot serve to the Regexp executor" do
     skip "the native engine is not built" unless Interscript::NativeEngine.available?
 
     engine = Interscript.load("var-ara-Arab-Arab-rababa")
@@ -70,12 +72,19 @@ RSpec.describe "the default engine" do
       expect(engine.native?).to be false
       expect(engine.fallback_reason).to match(/legacy \.imp map/) if Interscript::NativeEngine.available?
       expect(engine.call("aab")).to eq("ab")
+      expect(engine.call("b", reverse: true)).to eq("ab")
     ensure
       Interscript.load_path.delete(dir)
     end
   end
 
-  it "routes a reversed map name to the Ruby DSL" do
+  it "serves a reversed map name natively" do
+    skip "the native engine is not built" unless Interscript::NativeEngine.available?
+
+    engine = Interscript.load("iso-rus-Latn-Cyrl-9-2026", {})
+    expect(engine.native?).to be true
+    expect(engine.fallback_reason).to be_nil
+    expect(engine.call("Kirillica")).to eq("Кириллица")
     expect(Interscript.transliterate("iso-rus-Latn-Cyrl-9-2026", "Kirillica")).to eq("Кириллица")
   end
 
@@ -91,11 +100,11 @@ RSpec.describe "the default engine" do
     expect(engine.native?).to be false
     expect(engine.fallback_reason).to match(/not loaded/)
     expect(engine.call("Кириллица")).to eq("Kirillica")
+    expect(engine.call("Кириллица", each: true).to_a).to eq(["Kirillica"])
   end
 
   it "keeps the native surfaces native-only on a routed map" do
-    engine = Interscript.load(russian, {})
-    engine.call("Кириллица", each: true) { nil }
+    engine = Interscript.load("var-ara-Arab-Arab-rababa", {})
     expect { engine.map_info }.to raise_error(Interscript::MapLogicError, /native engine surface/)
   end
 end

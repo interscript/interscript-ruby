@@ -11,10 +11,14 @@
 //! engine = InterscriptNative::Engine.new
 //! engine.load_map("iso-rus-Cyrl-Latn-9-1995", File.read(path))
 //! engine.transliterate("iso-rus-Cyrl-Latn-9-1995", "Кириллица") # => "Kirillica"
+//! engine.transliterate_each("bgnpcgn-syc-Syrc-Latn-2011", "ܘ")  # => ["w", "ū"]
+//! engine.transliterate_reverse("iso-rus-Cyrl-Latn-9-1995", "Kirillica")
+//! engine.detect("привет", "privet", ["icao-ukr-Cyrl-Latn-9303"]) # => {"icao-ukr-Cyrl-Latn-9303" => 1}
 //! InterscriptNative.version
 //! InterscriptNative.map_dependencies(source) # => { "tlib" => nil, ... }
 //! ```
 
+use interscript_rs::detector::{levenshtein, Detection};
 use magnus::{
     define_module, function, method, prelude::*, Error, ExceptionClass, RClass, RHash, RModule, Ruby,
 };
@@ -127,6 +131,105 @@ impl Engine {
             .map_err(|e| to_rb(ruby, e))
     }
 
+    // Every result of the to-side `any(...)` alternatives, in Ruby's
+    // enumeration order (the first choice varies slowest); the Ruby side
+    // yields them from an Enumerator.
+    fn transliterate_each(
+        ruby: &Ruby,
+        rb_self: &Self,
+        name: String,
+        input: String,
+    ) -> Result<Vec<String>, Error> {
+        let mut out = Vec::new();
+        rb_self
+            .0
+            .borrow()
+            .transliterate_each(&name, &input, &mut |s| out.push(s.to_string()))
+            .map_err(|e| to_rb(ruby, e))?;
+        Ok(out)
+    }
+
+    fn transliterate_each_stage(
+        ruby: &Ruby,
+        rb_self: &Self,
+        name: String,
+        stage: String,
+        input: String,
+        language: Option<String>,
+    ) -> Result<Vec<String>, Error> {
+        let mut out = Vec::new();
+        rb_self
+            .0
+            .borrow()
+            .transliterate_each_stage(&name, &stage, &input, language.as_deref(), &mut |s| {
+                out.push(s.to_string())
+            })
+            .map_err(|e| to_rb(ruby, e))?;
+        Ok(out)
+    }
+
+    // The resolved document REVERSED (`Document#reverse` parity, the
+    // `iscrs reverse` mode), stage `main`, no language selection.
+    fn transliterate_reverse(
+        ruby: &Ruby,
+        rb_self: &Self,
+        name: String,
+        input: String,
+    ) -> Result<String, Error> {
+        rb_self
+            .0
+            .borrow()
+            .reverse_stage(&name, "main", &input, None)
+            .map_err(|e| to_rb(ruby, e))
+    }
+
+    fn transliterate_reverse_stage(
+        ruby: &Ruby,
+        rb_self: &Self,
+        name: String,
+        stage: String,
+        input: String,
+        language: Option<String>,
+    ) -> Result<String, Error> {
+        rb_self
+            .0
+            .borrow()
+            .reverse_stage(&name, &stage, &input, language.as_deref())
+            .map_err(|e| to_rb(ruby, e))
+    }
+
+    // Rank the candidate maps over the ones this engine holds: every
+    // candidate that transliterates `source` without error is scored by
+    // Levenshtein distance to `destination` (the engine's own detector
+    // metric) and ranked ascending, ties by map id — the ranking
+    // `Interscript.detect` returns. The Ruby detector owns candidate
+    // discovery (`Interscript.maps`, skip lists); this is the engine's
+    // share of the detector.
+    fn detect(
+        ruby: &Ruby,
+        rb_self: &Self,
+        source: String,
+        destination: String,
+        names: Vec<String>,
+    ) -> Result<RHash, Error> {
+        let engine = rb_self.0.borrow();
+        let mut ranked: Vec<Detection> = names
+            .iter()
+            .filter_map(|name| {
+                engine.transliterate(name, &source).ok().map(|out| Detection {
+                    map: name.clone(),
+                    distance: levenshtein(&out, &destination),
+                })
+            })
+            .collect();
+        ranked.sort_by(|a, b| a.distance.cmp(&b.distance).then_with(|| a.map.cmp(&b.map)));
+        let h = ruby.hash_new();
+        for detection in ranked {
+            h.aset(detection.map, detection.distance)?;
+        }
+        Ok(h)
+    }
+
     fn map_names(_ruby: &Ruby, rb_self: &Self) -> Vec<String> {
         rb_self.0.borrow().map_names()
     }
@@ -185,6 +288,11 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     engine_class.define_method("transliterate", method!(Engine::transliterate, 2))?;
     engine_class.define_method("transliterate_stage", method!(Engine::transliterate_stage, 4))?;
     engine_class.define_method("transliterate_lang", method!(Engine::transliterate_lang, 3))?;
+    engine_class.define_method("transliterate_each", method!(Engine::transliterate_each, 2))?;
+    engine_class.define_method("transliterate_each_stage", method!(Engine::transliterate_each_stage, 4))?;
+    engine_class.define_method("transliterate_reverse", method!(Engine::transliterate_reverse, 2))?;
+    engine_class.define_method("transliterate_reverse_stage", method!(Engine::transliterate_reverse_stage, 4))?;
+    engine_class.define_method("detect", method!(Engine::detect, 3))?;
     engine_class.define_method("map_names", method!(Engine::map_names, 0))?;
     engine_class.define_method("has_map?", method!(Engine::has_map, 1))?;
     engine_class.define_method("info", method!(Engine::info, 1))?;

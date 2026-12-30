@@ -24,7 +24,8 @@ module Interscript
   # An error caused by an incorrect map implementation
   class MapLogicError < StandardError; end
   # Marker for engines that honour the ISC-WF-1 W3 `language:` selection
-  # of Interscript.transliterate (the Interpreter and the WasmEngine).
+  # of Interscript.transliterate (the NativeEngine, the Interpreter and the
+  # deprecated WasmEngine).
   module LanguageAware; end
 
   class << self

@@ -12,8 +12,8 @@ and no Ruby transliteration logic behind it.
 | | |
 | --- | --- |
 | source repository | `https://github.com/interscript/interscript-rs` |
-| crate version (`Interscript::NativeEngine.version`) | `0.4.5` |
-| source commit | `6b9ccc1` (the `release: bump to 0.4.5` commit the crate was published from) |
+| crate version (`Interscript::NativeEngine.version`) | `0.4.8` |
+| source commit | `eb10963` (the `release: bump to 0.4.8` commit the crate was published from) |
 | engine features | none (`default-features = false`, as the wasm module builds it) |
 | engine dependencies | the engine's own `Cargo.lock` at that commit (`rake native:lock_check`) |
 | declared in | `ext/interscript_native/Cargo.toml`, locked in `Cargo.lock` |
@@ -21,13 +21,18 @@ and no Ruby transliteration logic behind it.
 `spec/native_engine_packaging_spec.rb` pins the version named here to the one
 in the manifest, so the two cannot drift apart unnoticed.
 
-## Why 0.4.5
+## Why 0.4.8
 
 0.4.4 is the first release with the detector and the reversed-name lookup;
 0.4.5 adds `transliterate_each` and the rule-sequence perf line (CharSet
-collapse, ordered-parallel candidate prefilters, presence gate). An engine
-bump is a version change here, a reseed, a parity run — never a
-`cargo update`.
+collapse, ordered-parallel candidate prefilters, presence gate); 0.4.7 adds
+the reverse-mode surface the binding exposes (`Engine::reverse_stage`, the
+`iscrs_transliterate_reverse` / `iscrs_transliterate_reverse_stage` C ABI
+exports); 0.4.8 adds the precompiled map bundle (cold-start fast path) and
+map-level rababa model-id configs. An engine bump is a version change here, a
+reseed, a parity run — never a `cargo update`. `ml` and `fetch` stay off: the
+gem's engine carries no ML feature, so rababa funcall maps route to the Ruby
+Interpreter (`Interscript::ML`).
 
 ## Why the lock is seeded, not resolved
 

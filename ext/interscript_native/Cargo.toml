@@ -24,4 +24,4 @@ rb-sys = { version = "0.9", default-features = false, features = ["stable-api-co
 # The engine from crates.io (PROVENANCE.md beside this file; Cargo.lock
 # pins the exact version and everything it compiles with). The engine alone,
 # as the wasm module builds it: `ml` and `fetch` are CLI-only.
-interscript_rs = { version = "0.4.5", package = "interscript", default-features = false }
+interscript_rs = { version = "0.4.8", package = "interscript", default-features = false }
