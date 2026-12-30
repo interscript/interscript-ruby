@@ -64,6 +64,19 @@ module Interscript::ML
         end
       end
 
+      # The artifact kind of a zip: `:plane` for the plane family
+      # (`kind: plane` in metadata.yaml), `:imf_v1` otherwise (the IMF
+      # v1 loader then enforces its own format contract). Mirrors
+      # interscript-rs `imf::loader::artifact_kind`.
+      def artifact_kind(zip_path)
+        require_zip!
+        Zip::File.open(zip_path) do |zf|
+          raise FormatError, "missing metadata.yaml" unless zf.find_entry("metadata.yaml")
+          meta = YAML.safe_load(zf.read("metadata.yaml"), permitted_classes: [], aliases: false)
+          return (meta["kind"] == "plane") ? :plane : :imf_v1
+        end
+      end
+
       # Reads every .onnx member after verifying its sha256 against the
       # manifest — corrupt zips fail loudly, before any session loads.
       def verify_and_read(zip_path)

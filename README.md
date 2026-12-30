@@ -142,6 +142,49 @@ artifact contract and frozen conformance vectors live in
 https://github.com/interscript/interscript-models[interscript-models]
 (see its `conformance/CONFORMANCE.md`).
 
+== Map-level ML: `rababa config:` capability matrix
+
+`rababa config: "<key>"` resolves `<key>` in two steps
+(interscript-models `SPEC.md` §6):
+
+. a registered `rababa-configs` entry (e.g. `"200"`, from the map gems)
+  runs the `rababa` gem's CBHG model as before;
+. otherwise a key shaped like an IMF model id (`-`-separated,
+  `[A-Za-z0-9._-]`) resolves through the models.yaml index
+  (`INTERSCRIPT_ML_INDEX` / `INTERSCRIPT_ML_CACHE`, verified cache hit or
+  sha256-verified download — never a bare URL) and runs the artifact's
+  runtime: `kind: plane` zips through the plane K-pass model, IMF v1
+  zips through the IMF v1 greedy decode.
+
+Unshaped keys keep the legacy `No rababa config registered under '...'`
+error without touching the index. `rababa_reverse` (harakat stripping)
+is deterministic and needs no model.
+
+|===
+|engine / build | `rababa config: "200"` | `rababa config: "<model-id>"` | `rababa_reverse`
+
+|Ruby Interpreter (the default route for ML funcall maps)
+|yes — `rababa` gem (CBHG ONNX)
+|yes — `Interscript::ML` (`onnxruntime` + `rubyzip`)
+|yes
+
+|Native engine (the gem's extension, built without the engine's `ml` feature)
+|`Unsupported` — `Interscript.transliterate` routes the map to the Ruby Interpreter
+|`Unsupported` — routed to the Ruby Interpreter the same way
+|yes (runs natively)
+
+|WasmEngine (deprecated)
+|`Unsupported` — the wasm module has no `ml` feature
+|`Unsupported`
+|yes
+
+|===
+
+In strict mode (`Interscript::NativeEngine.call`) the funcall maps raise
+`Interscript::SystemConversionError` instead of routing. The artifact
+contract (SPEC §3) applies to every model id, as for the `Interscript::ML`
+entry points.
+
 == The phonological layer
 
 Some transliteration systems need their input vocalized before the map
