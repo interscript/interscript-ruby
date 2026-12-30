@@ -23,20 +23,43 @@ module Interscript::Wasm::Loader
   def self.load_closure(runtime, map_name, chain = [])
     return [] if runtime.has_map?(map_name)
 
-    if chain.include?(map_name)
-      raise Interscript::MapLogicError, "dependency cycle: #{(chain + [map_name]).join(" -> ")}"
+    name = canonical_name(map_name)
+    return [] if runtime.has_map?(name)
+
+    if chain.include?(name)
+      raise Interscript::MapLogicError, "dependency cycle: #{(chain + [name]).join(" -> ")}"
     end
 
     loaded = []
     loop do
-      missing = runtime.load_map(map_name, source(map_name))
+      missing = runtime.load_map(name, source(name))
       break if missing.nil?
 
       missing.each do |dependency|
-        loaded.concat(load_closure(runtime, dependency, chain + [map_name]))
+        loaded.concat(load_closure(runtime, dependency, chain + [name]))
       end
     end
-    loaded << map_name
+    loaded << name
+  end
+
+  # The name the load path carries the source for: `map_name` itself, or
+  # — when the load path has no such map — its reverse-name sibling,
+  # which the engine resolves and runs reversed (`DSL.parse`'s fallback
+  # for a reversed map name). Raises the original MapNotFoundError when
+  # neither spelling is on the load path.
+  def self.canonical_name(map_name)
+    locate(map_name)
+    map_name
+  rescue Interscript::MapNotFoundError => e
+    reversed = Interscript::Node::Document.reverse_name(map_name)
+    raise e if reversed == map_name
+
+    begin
+      locate(reversed)
+    rescue Interscript::MapNotFoundError
+      raise e
+    end
+    reversed
   end
 
   # The ISC source of a map on the load path.

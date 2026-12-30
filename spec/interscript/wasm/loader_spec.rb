@@ -79,4 +79,41 @@ RSpec.describe Interscript::Wasm::Loader do
       end
     end
   end
+
+  describe ".canonical_name" do
+    it "falls back to the reverse-name sibling, and keeps the original error otherwise" do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "ld-rev-Cyrl-Latn-1.isc"),
+          'system "T:ld-rev-Cyrl-Latn:1" { stage main { sub "б" "b" } }')
+        Interscript.load_path.unshift(dir)
+        begin
+          expect(described_class.canonical_name("ld-rev-Cyrl-Latn-1")).to eq("ld-rev-Cyrl-Latn-1")
+          expect(described_class.canonical_name("ld-rev-Latn-Cyrl-1")).to eq("ld-rev-Cyrl-Latn-1")
+          expect { described_class.canonical_name("ld-rev-nope-1") }
+            .to raise_error(Interscript::MapNotFoundError, /ld-rev-nope-1/)
+        ensure
+          Interscript.load_path.delete(dir)
+        end
+      end
+    end
+
+    it "a real map wins over an already-loaded reverse-name sibling" do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "ld-pair-Cyrl-Latn-1.isc"),
+          'system "T:ld-pair-Cyrl-Latn:1" { stage main { sub "б" "b" } }')
+        File.write(File.join(dir, "ld-pair-Latn-Cyrl-1.isc"),
+          'system "T:ld-pair-Latn-Cyrl:1" { stage main { sub "b" "β" } }')
+        Interscript.load_path.unshift(dir)
+        begin
+          runtime = Interscript::Wasm::Runtime.new
+          expect(described_class.load_closure(runtime, "ld-pair-Cyrl-Latn-1")).to eq(["ld-pair-Cyrl-Latn-1"])
+          expect(runtime.transliterate("ld-pair-Cyrl-Latn-1", "б")).to eq("b")
+          expect(described_class.load_closure(runtime, "ld-pair-Latn-Cyrl-1")).to eq(["ld-pair-Latn-Cyrl-1"])
+          expect(runtime.transliterate("ld-pair-Latn-Cyrl-1", "b")).to eq("β")
+        ensure
+          Interscript.load_path.delete(dir)
+        end
+      end
+    end
+  end
 end

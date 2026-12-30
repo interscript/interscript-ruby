@@ -94,6 +94,85 @@ RSpec.describe Interscript::Wasm::Runtime do
     end
   end
 
+  describe "#transliterate_each" do
+    let(:each_map) { unique_map_name("rt-each") }
+    let(:source) do
+      <<~ISC
+        system "WF1:#{each_map}:1" {
+          tests { "XY" -> "ac" }
+          stage main {
+            sub "X" any(["a", "b"])
+            sub "Y" any(["c", "d"])
+          }
+          stage alt { sub "X" "z" }
+        }
+      ISC
+    end
+
+    before { runtime.load_map(each_map, source) }
+
+    it "returns the alternatives as a JSON array in Ruby's enumeration order" do
+      expect(Yeptris::JSON.load(runtime.transliterate_each(each_map, "main", "XY")))
+        .to eq(%w[ac ad bc bd])
+      # Every rule's to-side alternatives join the product, matched or not
+      # (Ruby's Interpreter counts them at build time): Y's two choices
+      # repeat each of X's two results.
+      expect(Yeptris::JSON.load(runtime.transliterate_each(each_map, "main", "X"))).to eq(%w[a a b b])
+    end
+
+    it "runs a named stage and takes an optional language" do
+      expect(Yeptris::JSON.load(runtime.transliterate_each(each_map, "alt", "X"))).to eq(["z"])
+      expect(Yeptris::JSON.load(runtime.transliterate_each(each_map, "main", "XY", language: "xx")))
+        .to eq(%w[ac ad bc bd])
+    end
+
+    it "names a missing stage and an unloaded map" do
+      expect { runtime.transliterate_each(each_map, "nope", "XY") }
+        .to raise_error(Interscript::MapLogicError, /stage "nope" not found/)
+      expect { runtime.transliterate_each("#{each_map}-absent", "main", "XY") }
+        .to raise_error(Interscript::MapNotFoundError)
+    end
+  end
+
+  describe "#transliterate_reverse" do
+    let(:rev_map) { unique_map_name("rt-rev-Cyrl-Latn") }
+    let(:reversed) { Interscript::Node::Document.reverse_name(rev_map) }
+    let(:source) do
+      <<~ISC
+        system "WF1:#{rev_map}:1" {
+          stage main { sub "а" "a" }
+          stage alt { sub "б" "b" }
+        }
+      ISC
+    end
+
+    before { runtime.load_map(rev_map, source) }
+
+    it "runs the loaded document reversed (iscrs_transliterate_reverse)" do
+      expect(runtime.transliterate(rev_map, "а")).to eq("a")
+      expect(runtime.transliterate_reverse(rev_map, "a")).to eq("а")
+      expect(runtime.transliterate_reverse(reversed, "а")).to eq("a")
+    end
+
+    it "runs one named stage reversed (iscrs_transliterate_reverse_stage)" do
+      expect(runtime.transliterate_stage(reversed, "alt", "b")).to eq("б")
+      expect(runtime.transliterate_reverse_stage(rev_map, "alt", "b")).to eq("б")
+      expect(runtime.transliterate_reverse_stage(rev_map, "alt", "b", language: "xx")).to eq("б")
+      expect { runtime.transliterate_reverse_stage(rev_map, "nope", "b") }
+        .to raise_error(Interscript::MapLogicError, /stage "nope" not found/)
+    end
+
+    it "resolves a reverse-name sibling through the ordinary exports" do
+      expect(runtime.transliterate(reversed, "a")).to eq("а")
+      expect(Yeptris::JSON.load(runtime.transliterate_each(reversed, "main", "a"))).to eq(["а"])
+    end
+
+    it "raises MapNotFoundError for a map that is not loaded" do
+      expect { runtime.transliterate_reverse("#{rev_map}-absent", "a") }
+        .to raise_error(Interscript::MapNotFoundError)
+    end
+  end
+
   describe "introspection" do
     before { runtime.load_map(tiny, WasmSpecSupport::TINY) }
 

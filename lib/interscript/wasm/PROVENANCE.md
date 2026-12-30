@@ -10,17 +10,17 @@ behind it.
 | | |
 | --- | --- |
 | source repository | `https://github.com/interscript/interscript-rs` |
-| source commit | `6b9ccc109fc8f02629c840c868580d8e51a27860` (main, release: bump to 0.4.5) |
-| crate version (`iscrs_version`) | `0.4.5` |
+| source commit | `a679978784c11e3598c2a246405bf1d3b86d03b0` (tag `v0.4.7`, release: bump to 0.4.7) |
+| crate version (`iscrs_version`) | `0.4.7` |
 | build script | `tools/wasm/build.sh` (step 3: `cargo build --release --target wasm32-unknown-unknown --lib --no-default-features --features capi`, then `wasm-opt -Oz`) |
-| rustc | `1.94.0 (4a4ef493e 2026-03-02)` (rustup toolchain `1.94.0-aarch64-apple-darwin`) |
+| rustc | `1.98.0 (88d9e12ae 2026-08-18)` (rustup toolchain `1.98.0-aarch64-apple-darwin`) |
 | wasm-opt | binaryen `version 130` (`-Oz`; the copy wasm-pack 0.15.2 downloads) |
-| built | 2026-12-28 |
+| built | 2026-12-30 |
 | file | `lib/interscript/wasm/engine_capi.wasm` |
-| size | 2 635 084 bytes |
-| sha256 | `5b486686bd774d40ee841317be68407e68f1948ac375e9c63e111b189710f89a` |
+| size | 2 567 593 bytes |
+| sha256 | `b7c41283000268ca9c2af633a6fe9640c7de695d8ea91a657c95b9beb8685796` |
 
-The sha256 is the sha of the clean build on 2026-12-28 from that commit
+The sha256 is the sha of the clean build on 2026-12-30 from that commit
 (wasm-pack 0.15.2, wasm-bindgen 0.2.130). `spec/interscript/wasm/provenance_spec.rb`
 pins the vendored bytes to this digest, so a rebuilt or edited module cannot
 ship silently: a new module means a new row here.
@@ -29,9 +29,9 @@ ship silently: a new module means a new row here.
 
 ```
 git clone https://github.com/interscript/interscript-rs && cd interscript-rs
-git checkout 6b9ccc109fc8f02629c840c868580d8e51a27860
-rustup toolchain install 1.94.0 && rustup target add wasm32-unknown-unknown --toolchain 1.94.0
-RUSTUP_TOOLCHAIN=1.94.0 tools/wasm/build.sh out      # builds both modules
+git checkout v0.4.7
+rustup toolchain install 1.98.0 && rustup target add wasm32-unknown-unknown --toolchain 1.98.0
+RUSTUP_TOOLCHAIN=1.98.0 tools/wasm/build.sh out      # builds both modules
 shasum -a 256 out/capi/engine_capi.wasm               # must equal the sha256 above
 ```
 
