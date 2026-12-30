@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.8] — 2026-12-30
+
+### Added
+
+- `Interscript::WasmEngine` serves `transliterate_each` / `each: true`
+  (every to-side `any(...)` alternative, in Ruby's enumeration order,
+  through `iscrs_transliterate_each`), reverse mode (`call(text,
+  reverse: true)`, `iscrs_transliterate_reverse` /
+  `iscrs_transliterate_reverse_stage`), and reversed map names
+  (`un-ell-Latn-Grek-…`, through the forward document's closure).
+  `Interscript.transliterate_each` takes `compiler:` like
+  `transliterate`.
+
+### Changed
+
+- The wasm engine's vendored C-ABI module is rebuilt from interscript-rs
+  0.4.7 (tag `v0.4.7`, `a679978`): 2 567 593 bytes, sha256 `b7c41283…`,
+  twenty `iscrs_*` exports (was seventeen).
+
 ## [3.9.7] — 2026-12-29
 
 ### Changed
