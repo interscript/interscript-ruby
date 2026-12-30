@@ -1,6 +1,7 @@
 require "spec_helper"
 require "iso-639-data"
 require "iso-15924"
+require "yaml"
 
 RSpec.describe "map names and metadata" do
   valid_authcodes = YAML.load_file(__dir__ + "/authority_codes.yaml").keys

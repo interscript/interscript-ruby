@@ -3,7 +3,7 @@ require "zip"
 require "interscript/ml"
 require "fileutils"
 require "tmpdir"
-require "json"
+require "yeptris"
 
 RSpec.describe Interscript::ML::IMF do
   it "uses the canonical ByT5 table (byte + 3, trailing EOS)" do
@@ -36,7 +36,7 @@ RSpec.describe Interscript::ML::IMF do
       ok = 0
       total = 0
       File.readlines(golden).each do |line|
-        row = JSON.parse(line)
+        row = Yeptris::JSON.load(line)
         total += 1
         ok += 1 if translator.translate(row["input"], max_seq_length: 128) == row["output"]
       end

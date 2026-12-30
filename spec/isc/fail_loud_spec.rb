@@ -193,7 +193,15 @@ RSpec.describe "WO18 — interpreter fail-loud behavior" do
           stage main { sub "a" "b" }
         }
       ISC
-      expect(out).to include("AUTOLOAD=interscript/node/item/capture")
+      # Ruby 3.3 cannot autoload in a Ractor: require "interscript" preloads
+      # the core autoloads there, so the entry is already resolved.
+      expected = if RUBY_VERSION.start_with?("3.3.")
+        "AUTOLOAD=nil"
+      else
+        "AUTOLOAD=interscript/node/item/capture"
+      end
+      expect(out).to include(expected)
+      expect(out).to include("PARSE OK")
     end
 
     it "the issue repro in a fresh process: MapLogicError, never NameError" do

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 
 # The wasm engine behind the compiler interface. `compiler:
 # Interscript::WasmEngine` on `Interscript.transliterate` / `.load` /
@@ -13,32 +13,34 @@ require "json"
 #   Interscript.transliterate("iso-rus-Cyrl-Latn-9-2026", "Кириллица",
 #     compiler: Interscript::WasmEngine)
 #
-# Maps accumulate in one process-wide runtime (loading a name replaces it),
+# Maps accumulate in one runtime per Ractor (loading a name replaces it),
 # so the second call on a map costs no parse. Introspection the engine
 # exposes rides along: {#map_info}, {#stage_names}, {#run_map_tests}.
 class Interscript::WasmEngine < Interscript::Compiler
   include Interscript::LanguageAware
 
-  # The process-wide runtime: one wasmtime store, one engine handle.
+  # The Ractor's runtime: one wasmtime store, one engine handle.
+  # Ractor-local storage: a Ractor cannot read a class ivar that holds an
+  # unshareable object.
   def self.runtime
-    @runtime ||= Interscript::Wasm::Runtime.new
+    Ractor.current[:interscript_wasm_runtime] ||= Interscript::Wasm::Runtime.new
   end
 
-  # Whether this process has already been told the engine is deprecated.
+  # Whether this Ractor has already been told the engine is deprecated.
   def self.deprecation_warned?
-    @deprecation_warned ? true : false
+    Ractor.current[:interscript_wasm_deprecation_warned] ? true : false
   end
 
   def self.warn_deprecation
-    @deprecation_warned = true
+    Ractor.current[:interscript_wasm_deprecation_warned] = true
     warn DEPRECATION
   end
 
-  # Drop the process-wide runtime (and every loaded map with it). For
-  # tests, and after the load path or the map set changes at runtime.
+  # Drop this Ractor's runtime (and every loaded map with it). For tests,
+  # and after the load path or the map set changes at runtime.
   def self.reset_runtime!
-    @runtime&.close
-    @runtime = nil
+    Ractor.current[:interscript_wasm_runtime]&.close
+    Ractor.current[:interscript_wasm_runtime] = nil
   end
 
   # Deprecated (ruby#893): the native engine is the gem's default, and
@@ -47,7 +49,7 @@ class Interscript::WasmEngine < Interscript::Compiler
     "release; the gem's native engine (Interscript::NativeEngine) is the default."
 
   def self.call(map_name)
-    warn_deprecation unless @deprecation_warned
+    warn_deprecation unless deprecation_warned?
 
     unless String === map_name
       raise Interscript::SystemConversionError,
@@ -63,33 +65,48 @@ class Interscript::WasmEngine < Interscript::Compiler
   def compile(map_name)
     @map_names = map_name.split("|").map(&:strip)
     @runtime = self.class.runtime
-    @map_names.each { |name| Interscript::Wasm::Loader.load_closure(@runtime, name) }
+    @canonical_names = @map_names.map do |name|
+      loaded = Interscript::Wasm::Loader.load_closure(@runtime, name)
+      loaded.last || Interscript::Wasm::Loader.canonical_name(name)
+    end
     self
   end
 
   # Transliterate `str` through the map: stage `main` by default, no
   # language selection unless `language:` names one (ISC-WF-1 W3).
   #
-  # `each: true` (the `transliterate_each` enumeration of alternatives) is
-  # not an engine surface: it stays on the Regexp executor.
-  def call(str, stage = :main, each: false, language: nil)
+  # `reverse: true` runs the resolved document reversed
+  # (`Document#reverse` parity — the `iscrs reverse` CLI mode):
+  # `iscrs_transliterate_reverse` / `iscrs_transliterate_reverse_stage`.
+  #
+  # `each: true` (the `transliterate_each` enumeration) yields every
+  # result of the to-side `any(...)` alternatives to the block, or
+  # returns an Enumerator — Ruby's enumeration order, the first choice
+  # varying slowest.
+  def call(str, stage = :main, each: false, language: nil, reverse: false, &block)
     if each
-      raise Interscript::SystemConversionError,
-        "the wasm engine does not enumerate alternatives (each:); use Interscript::Interpreter"
+      if reverse
+        raise Interscript::SystemConversionError,
+          "the wasm engine does not enumerate alternatives of a reversed document"
+      end
+      enum = Enumerator.new { |y| each_output(str, stage, language) { |out| y << out } }
+      return block ? enum.each(&block) : enum
     end
 
     text = utf8(str)
     if @map_names.length == 1
+      return reverse_transliterate(@map_names.first, text, stage, language) if reverse
+
       transliterate(@map_names.first, text, stage, language)
     else
-      compose(text, stage)
+      reverse ? compose_reverse(text, stage) : compose(text, stage)
     end
   end
 
   # The engine's `MapInfo` of the map (name, systemCode, stages, rulesets,
   # dependencies, languages, tests) as a Hash.
   def map_info
-    JSON.parse(@runtime.map_info(@map_names.last))
+    Yeptris::JSON.load(@runtime.map_info(@canonical_names.last))
   end
 
   # The stages `transliterate_stage` accepts.
@@ -105,7 +122,7 @@ class Interscript::WasmEngine < Interscript::Compiler
 
   # The map's own embedded tests as the engine's `TestReport`.
   def run_map_tests
-    JSON.parse(@runtime.run_map_tests(@map_names.first))
+    Yeptris::JSON.load(@runtime.run_map_tests(@map_names.first))
   end
 
   # The crate version that built the embedded module.
@@ -134,6 +151,49 @@ class Interscript::WasmEngine < Interscript::Compiler
     end
 
     @map_names.reduce(text) { |str, name| @runtime.transliterate(name, str) }
+  end
+
+  # Each result of a single map, parsed from the JSON array the C ABI
+  # returns.
+  def each_for(name, text, stage, language)
+    Yeptris::JSON.load(@runtime.transliterate_each(name, stage, text, language: language))
+  end
+
+  # Each result over a "a|b" composition: the alternatives of a's main
+  # stage, each run through b's, in Ruby's product order (a's choice
+  # varies slowest). A language selection is inert on the virtual map.
+  def each_output(str, stage, language, &block)
+    text = utf8(str)
+    if @map_names.length == 1
+      each_for(@map_names.first, text, stage, language).each(&block)
+    else
+      unless stage.to_s == "main"
+        raise Interscript::MapLogicError, %(stage "#{stage}" not found in #{@map_names.join("|")})
+      end
+
+      @map_names.reduce([text]) do |results, name|
+        results.flat_map { |result| each_for(name, result, "main", nil) }
+      end.each(&block)
+    end
+  end
+
+  # One map's document REVERSED: `iscrs_transliterate_reverse` for the
+  # `main` stage without a language, `iscrs_transliterate_reverse_stage`
+  # otherwise.
+  def reverse_transliterate(name, text, stage, language)
+    return @runtime.transliterate_reverse(name, text) if stage.to_s == "main" && language.nil?
+
+    @runtime.transliterate_reverse_stage(name, stage, text, language: language)
+  end
+
+  # "a|b" reversed: the virtual document runs the reversed documents in
+  # reverse order (Document#reverse parity); a selection is inert on it.
+  def compose_reverse(text, stage)
+    unless stage.to_s == "main"
+      raise Interscript::MapLogicError, %(stage "#{stage}" not found in #{@map_names.join("|")})
+    end
+
+    @map_names.reverse.reduce(text) { |str, name| @runtime.transliterate_reverse(name, str) }
   end
 
   # Strings cross the boundary as UTF-8. A binary string is passed as its

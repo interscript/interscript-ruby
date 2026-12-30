@@ -4,7 +4,9 @@ The gem's default engine: the interscript-rs core as this gem's own native
 extension — a magnus binding (`ext/interscript_native`) over the
 `interscript` crate, the same engine the wasm module and the C ABI wrap.
 The owner's decisions (2026-12-04, 2026-12-05): Ruby reaches it natively
-rather than through wasmtime, and it ships inside this gem.
+rather than through wasmtime, and it ships inside this gem. The extension
+uses magnus 0.9.5 from crates.io (its `rb_len_t` fix for Ruby 4.1 on
+Windows).
 
 ## Using it
 
@@ -52,10 +54,13 @@ and ML funcalls; its own retirement is a separate decision.
 The engine ships with the gem:
 
 - **Platform gems** carry it precompiled, one binary per Ruby minor
-  (`lib/interscript_native/3.3/`, `/3.4/`, `/4.0/`), for Linux (glibc and
-  musl), macOS and Windows. `gem install interscript` picks the one for
-  your platform and Ruby; `lib/interscript_native.rb` loads the binary for
-  the running Ruby.
+  (`lib/interscript_native/3.3/`, `/3.4/`, `/4.0/`, `/4.1/`), for Linux
+  (glibc and musl), macOS and Windows. `gem install interscript` picks the
+  one for your platform and Ruby; `lib/interscript_native.rb` loads the
+  binary for the running Ruby. The Linux glibc binaries need glibc 2.34 or
+  newer (the cross-build image is Ubuntu 22.04: RHEL 9, Debian 12,
+  Ubuntu 22.04+); on an older distribution install the source gem
+  (`gem install interscript --platform=ruby`, needs Rust).
 - **The source gem** compiles it on install: it needs Rust and the build
   toolchain for a Ruby extension. The engine itself is the `interscript`
   crate from crates.io; RubyGems resolves the `rb_sys` build dependency by
@@ -79,8 +84,10 @@ executor.
   `extconf.rb` (`rb_sys/mkmf`). `PROVENANCE.md` records the engine version.
 - `Cargo.toml`, `Cargo.lock` — a workspace holding the extension alone; the
   engine is a cargo dependency. `rakelib/compile.rake` defines the tasks
-  the cross build runs (`oxidize-rb/actions/cross-gem`: `rake
-  native:<platform> gem`), `.github/workflows/release.yml` cross-builds
+  the cross build runs (`.github/actions/cross-gem-rcd`, a stand-in for
+  `oxidize-rb/actions/cross-gem` until rb_sys ships rake-compiler-dock
+  1.13: `rake native:<platform> gem`), `.github/workflows/release.yml`
+  cross-builds
   every platform and smoke-tests each gem on its own platform on every Ruby
   it carries — on pull requests, then publishes on a `v*` tag with the
   source gem.
@@ -132,12 +139,38 @@ corpus 8× faster, replays 169× faster and holds half the memory.
 `var-ara-Arab-Arab-rababa` (an ML funcall map) loads in neither engine —
 it is routed to the Regexp executor.
 
+## Ractors
+
+The binding is declared Ractor-safe (`rb_ext_ractor_safe` in the
+extension's init) and holds no process-global mutable state.
+`Interscript::NativeEngine` keeps the engine in Ractor-local storage: every
+Ractor gets its own engine and loaded-map set, load path and parse caches —
+the gem-derived lookups (map gems, locations, aliases) are frozen
+Ractor-shareable values built on the main Ractor at load. Concurrent
+Ractors transliterate independently, through the same public API
+(`Ractor#take` on Ruby 3.x, `Ractor#value` on Ruby 4.0+).
+
+The Ruby Interpreter's ISC parser (parsanol) is not Ractor-safe: a map that
+needs the fallback from an ISC source — a reversed map name, `each:`
+enumeration — raises `Interscript::SystemConversionError` in a non-main
+Ractor. Legacy `.imp` maps (Ruby DSL, no parsanol) run in a Ractor.
+`spec/interscript/ractor_spec.rb` covers all of this.
+
+On Ruby 3.3 a Ractor cannot autoload or `require`: `require "interscript"`
+loads the native extension and resolves the core autoloads (Compiler,
+NativeEngine, Interpreter, DSL, Node, Stdlib, Detector, WasmEngine, and
+Wasm when wasmtime is installed) on the main Ractor — the ISC parser
+subtree, the optional compilers and the ML layer stay lazy. Ruby 3.4+ loads
+lazily as usual.
+
 ## Notes on the binding, for reviewers
 
 - `unsafe impl Send for Engine` — the engine keeps parsed documents behind
   `Rc`; magnus's typed-data bound requires `Send`, and a Ruby object is only
   reachable with the GVL held, so the impl satisfies the bound without
-  permitting cross-thread use.
+  permitting cross-thread use. The extension calls `rb_ext_ractor_safe(true)`
+  at init: a Ractor's engine lives in Ractor-local storage, so no engine
+  object is ever reached from another Ractor (see Ractors above).
 - The binding calls the Rust API directly (`interscript_rs::Engine`), not
   the C ABI — same core, two binding layers, no marshalling through bytes.
 

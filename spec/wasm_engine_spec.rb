@@ -79,12 +79,90 @@ RSpec.describe Interscript::WasmEngine do
     end
   end
 
-  describe "what it cannot do" do
-    it "does not enumerate alternatives (each:)" do
-      expect { described_class.call(rus).call("Кириллица", each: true) }
-        .to raise_error(Interscript::SystemConversionError, /does not enumerate alternatives/)
+  # A corpus map whose rules carry to-side alternatives (bgnpcgn Syriac:
+  # Wāw -> w/ū, Yōd -> y/ī, Taw -> t/th).
+  let(:syc) { "bgnpcgn-syc-Syrc-Latn-2011" }
+
+  describe "transliterate_each" do
+    it "enumerates every alternative in Ruby's order, matching the Regexp executor" do
+      %w[ܘ ܘܝ ܬ].each do |text|
+        wasm = described_class.call(syc).call(text, each: true).to_a
+        expect(wasm).to eq(Interscript.transliterate_each(syc, text, compiler: Interscript::Interpreter).to_a)
+        expect(wasm).not_to be_empty
+      end
+      expect(described_class.call(syc).call("ܘ", each: true).to_a.length).to be > 1
     end
 
+    it "returns an Enumerator without a block and yields each result with one" do
+      engine = described_class.call(rus)
+      expect(engine.call("Кириллица", each: true)).to be_a(Enumerator)
+      expect(engine.call("Кириллица", each: true).to_a).to eq(["Kirillica"])
+
+      outputs = []
+      engine.call("Кириллица", each: true) { |out| outputs << out }
+      expect(outputs).to eq(["Kirillica"])
+    end
+
+    it "reaches the enumeration through Interscript.transliterate_each with compiler:" do
+      outputs = []
+      Interscript.transliterate_each(syc, "ܘ", compiler: described_class) { |out| outputs << out }
+      expect(outputs).to eq(Interscript.transliterate_each(syc, "ܘ", compiler: Interscript::Interpreter).to_a)
+      expect(Interscript.transliterate_each(syc, "ܘ", compiler: described_class).to_a).to eq(outputs)
+    end
+
+    it "takes the ISC-WF-1 W3 language selection" do
+      engine = described_class.call("wf1-dependent")
+      expect(engine.call("กะาิ", each: true).to_a).to eq(["gaāิ"])
+      expect(engine.call("กะาิ", each: true, language: :tha).to_a).to eq(["gaāyy"])
+    end
+
+    it "enumerates a \"a|b\" composition as the DSL does" do
+      composed = described_class.call("wf1-base|wf1-dependent")
+      expect(composed.call("กะาิ", each: true).to_a)
+        .to eq(Interscript.transliterate_each("wf1-base|wf1-dependent", "กะาิ", compiler: Interscript::Interpreter).to_a)
+      expect { composed.call("กะาิ", :nope, each: true).to_a }
+        .to raise_error(Interscript::MapLogicError, /not found in wf1-base\|wf1-dependent/)
+    end
+
+    it "names a missing stage like the Regexp executor" do
+      expect { described_class.call(rus).call("Кириллица", :nope, each: true).to_a }
+        .to raise_error(Interscript::MapLogicError, %(stage "nope" not found in #{rus}))
+    end
+  end
+
+  describe "reverse mode (reverse:)" do
+    it "runs the document reversed, matching Document#reverse through the Regexp executor" do
+      expected = Interscript::Interpreter.call(Interscript.parse(rus).reverse).call("Kirillica")
+      expect(expected).to eq("Кириллица")
+      expect(described_class.call(rus).call("Kirillica", reverse: true)).to eq(expected)
+    end
+
+    it "reverses a \"a|b\" composition in reverse order, as Document#reverse does" do
+      composed = "wf1-base|wf1-dependent"
+      text = "kaāi"
+      expected = Interscript::Interpreter.call(Interscript.parse(composed).reverse).call(text)
+      expect(expected).to eq("กะาิ")
+      expect(described_class.call(composed).call(text, reverse: true)).to eq(expected)
+    end
+
+    it "refuses to enumerate a reversed document" do
+      expect { described_class.call(rus).call("Kirillica", each: true, reverse: true) }
+        .to raise_error(Interscript::SystemConversionError, /reversed document/)
+    end
+  end
+
+  describe "reverse-name lookup" do
+    it "serves a reversed map name through the loaded forward closure (DSL.parse parity)" do
+      reversed = Interscript::Node::Document.reverse_name("un-ell-Grek-Latn-1987-ts")
+      expect(File.exist?(File.join(Interscript.map_locations.first, "#{reversed}.isc"))).to be(false)
+      expect(Interscript.transliterate(reversed, "Éna", compiler: Interscript::Interpreter)).to eq("Ένα")
+      expect(Interscript.transliterate(reversed, "Éna", compiler: described_class)).to eq("Ένα")
+      expect(described_class.runtime.has_map?("un-ell-Grek-Latn-1987-ts")).to be(true)
+      expect(described_class.call(reversed).stage_names).to include("main")
+    end
+  end
+
+  describe "what it cannot do" do
     it "does not load a Ruby document node" do
       expect { described_class.call(Interscript::DSL.parse(rus)) }
         .to raise_error(Interscript::SystemConversionError, /by map name, not Interscript::Node::Document/)
@@ -92,13 +170,6 @@ RSpec.describe Interscript::WasmEngine do
 
     it "raises the engine's named error for a map the load path lacks" do
       expect { described_class.call("no-such-map-at-all") }.to raise_error(Interscript::MapNotFoundError)
-    end
-
-    it "does not synthesize a reverse map: a reversed name the load path lacks stays unfound" do
-      reversed = Interscript::Node::Document.reverse_name("un-ell-Grek-Latn-1987-ts")
-      expect(File.exist?(File.join(Interscript.map_locations.first, "#{reversed}.isc"))).to be(false)
-      expect(Interscript.transliterate(reversed, "Éna", compiler: Interscript::Interpreter)).to eq("Ένα")
-      expect { described_class.call(reversed) }.to raise_error(Interscript::MapNotFoundError)
     end
   end
 

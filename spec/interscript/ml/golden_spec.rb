@@ -22,8 +22,8 @@ RSpec.describe Interscript::ML::IMF do
       skip "set SECRYST_E2E_ZIP and SECRYST_GOLDEN" if zip.nil? || golden.nil?
 
       plane = ENV["SECRYST_E2E_PLANE"] == "1"
-      require "json"
-      rows = File.readlines(golden, chomp: true).reject(&:empty?).map { |l| JSON.parse(l) }
+      require "yeptris"
+      rows = File.readlines(golden, chomp: true).reject(&:empty?).map { |l| Yeptris::JSON.load(l) }
       model =
         if plane
           Interscript::ML::PlaneModel.from_zip(File.binread(zip))

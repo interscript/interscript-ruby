@@ -20,7 +20,8 @@ module Interscript
       # runtime parses through it when parsanol carries PARG (>= 1.3.61)
       # and falls back to the Ruby-DSL grammar otherwise. Trees are
       # byte-identical by the corpus gate in the parg_diff spec.
-      ARTIFACT_PATH = File.expand_path("grammar/isc.artifact.json", __dir__)
+      # Frozen: a constant read from a non-main Ractor must be shareable.
+      ARTIFACT_PATH = File.expand_path("grammar/isc.artifact.json", __dir__).freeze
 
       class ArtifactUnavailable < StandardError; end
 
@@ -30,6 +31,14 @@ module Interscript
         end
 
         def parse_with_callbacks(source, filename: nil)
+          # parsanol is not Ractor-safe (its native backend memoises in
+          # module constants): refuse a non-main Ractor with a named error.
+          unless Ractor.current.equal?(Ractor.main)
+            raise Interscript::SystemConversionError,
+              "the Ruby Interpreter's ISC parser (parsanol) cannot run in a non-main " \
+              "Ractor; parse and transliterate in the main Ractor"
+          end
+
           tree = begin
             parse_with_artifact(source)
           rescue ArtifactUnavailable
@@ -48,8 +57,10 @@ module Interscript
           new.parse(source)
         end
 
+        # The loaded artifact is per-Ractor: a Ractor cannot read a class
+        # ivar holding an unshareable object.
         def artifact
-          @artifact ||= begin
+          Ractor.current[:interscript_isc_artifact] ||= begin
             require "parsanol/parg"
             Parsanol::PARG::Artifact.load(ARTIFACT_PATH)
           rescue LoadError, StandardError => e
@@ -58,7 +69,7 @@ module Interscript
         end
 
         def reset_artifact
-          @artifact = nil
+          Ractor.current[:interscript_isc_artifact] = nil
         end
       end
     end

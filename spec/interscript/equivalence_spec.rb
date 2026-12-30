@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "tmpdir"
 require "interscript/equivalence"
 

@@ -10,19 +10,18 @@ behind it.
 | | |
 | --- | --- |
 | source repository | `https://github.com/interscript/interscript-rs` |
-| source commit | `b6811e6042196aa26106f30eb59377952b8dda27` (main, interscript-rs#64 merged) |
-| crate version (`iscrs_version`) | `0.4.2` |
+| source commit | `a679978784c11e3598c2a246405bf1d3b86d03b0` (tag `v0.4.7`, release: bump to 0.4.7) |
+| crate version (`iscrs_version`) | `0.4.7` |
 | build script | `tools/wasm/build.sh` (step 3: `cargo build --release --target wasm32-unknown-unknown --lib --no-default-features --features capi`, then `wasm-opt -Oz`) |
 | rustc | `1.98.0 (88d9e12ae 2026-08-18)` (rustup toolchain `1.98.0-aarch64-apple-darwin`) |
-| wasm-opt | binaryen `version 117` (`-Oz`; the copy wasm-pack 0.13.1 downloads) |
-| built | 2026-12-03 |
+| wasm-opt | binaryen `version 130` (`-Oz`; the copy wasm-pack 0.15.2 downloads) |
+| built | 2026-12-30 |
 | file | `lib/interscript/wasm/engine_capi.wasm` |
-| size | 2 535 491 bytes |
-| sha256 | `067dfb7db5ec31473ed1300cfe94481976966fa6425924f2b91a9748c13a2667` |
+| size | 2 567 593 bytes |
+| sha256 | `b7c41283000268ca9c2af633a6fe9640c7de695d8ea91a657c95b9beb8685796` |
 
-The sha256 is the one the interscript-rs C-ABI PR reported for the module built
-from that commit (its `tools/wasm/README.md`, "Size budget"), reproduced
-byte-for-byte by a clean build on 2026-12-03. `spec/interscript/wasm/provenance_spec.rb`
+The sha256 is the sha of the clean build on 2026-12-30 from that commit
+(wasm-pack 0.15.2, wasm-bindgen 0.2.130). `spec/interscript/wasm/provenance_spec.rb`
 pins the vendored bytes to this digest, so a rebuilt or edited module cannot
 ship silently: a new module means a new row here.
 
@@ -30,7 +29,7 @@ ship silently: a new module means a new row here.
 
 ```
 git clone https://github.com/interscript/interscript-rs && cd interscript-rs
-git checkout b6811e6042196aa26106f30eb59377952b8dda27
+git checkout v0.4.7
 rustup toolchain install 1.98.0 && rustup target add wasm32-unknown-unknown --toolchain 1.98.0
 RUSTUP_TOOLCHAIN=1.98.0 tools/wasm/build.sh out      # builds both modules
 shasum -a 256 out/capi/engine_capi.wasm               # must equal the sha256 above
