@@ -126,4 +126,57 @@ RSpec.describe "native-engine parity — the rs golden capture (#{NativeParity::
         "maps=#{NativeParity.maps.length} in #{elapsed}s"
     end
   end
+
+  # Capability parity beyond the plain `main` transliteration row: each
+  # enumeration, reversed map names, named stages and the detector must
+  # agree with the Regexp executor on the corpus.
+  describe "capability parity" do
+    it "serves reversed map names identically to the Regexp executor" do
+      disagreements = []
+      NativeParity.maps.each do |map, rows|
+        reversed = Interscript::Node::Document.reverse_name(map)
+        next if reversed == map
+
+        rows.first(3).each do |row|
+          text = row["out"]
+          native = NativeParity.outcome { Interscript.transliterate(reversed, text, NativeParity::ENGINE_CACHE, compiler: Interscript::NativeEngine) }
+          regexp = NativeParity.outcome { Interscript.transliterate(reversed, text, NativeParity::ENGINE_CACHE, compiler: Interscript::Interpreter) }
+          if native != regexp
+            disagreements << "#{reversed}: #{text.inspect} native=#{NativeParity.show(native)} regexp=#{NativeParity.show(regexp)}"
+          end
+        end
+      end
+      expect(disagreements).to be_empty, "reversed-name disagreements:\n#{disagreements.first(10).join("\n")}"
+    end
+
+    it "enumerates alternatives in Ruby's order on a corpus map" do
+      syc = "bgnpcgn-syc-Syrc-Latn-2011"
+      %w[ܘ ܘܝ ܬ].each do |text|
+        native = NativeParity.outcome { Interscript.transliterate_each(syc, text, NativeParity::ENGINE_CACHE, compiler: Interscript::NativeEngine).to_a }
+        regexp = NativeParity.outcome { Interscript.transliterate_each(syc, text, NativeParity::ENGINE_CACHE, compiler: Interscript::Interpreter).to_a }
+        expect(native).to eq(regexp), "#{text.inspect}: native=#{native.inspect} regexp=#{regexp.inspect}"
+      end
+    end
+
+    it "runs named stages identically to the Regexp executor" do
+      map = "mvd-rus-Cyrl-Latn-2008"
+      native = Interscript.load(map, compiler: Interscript::NativeEngine)
+      regexp = Interscript.load(map, compiler: Interscript::Interpreter)
+      expect(native.stage_names).to include("main", "translit")
+      %w[Ева Адъютантов].each do |text|
+        %w[main translit].each do |stage|
+          expect(native.call(text, stage)).to eq(regexp.call(text, stage.to_sym))
+        end
+      end
+    end
+
+    it "detects with the native binding and the Regexp executor alike" do
+      %w[icao-ukr-* bgnpcgn-ukr-*].each do |pattern|
+        native = Interscript.detect("привет", "privet", map_pattern: pattern, multiple: true)
+        regexp = Interscript.detect("привет", "privet", map_pattern: pattern, multiple: true,
+          compiler: Interscript::Interpreter)
+        expect(native).to eq(regexp)
+      end
+    end
+  end
 end

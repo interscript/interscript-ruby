@@ -18,6 +18,39 @@ RSpec.describe Interscript::Detector do
     expect(out).to eq(expected)
   end
 
+  it "routes the default detector through the native binding" do
+    skip "the native engine is not built" unless Interscript::NativeEngine.available?
+
+    detector = Interscript::Detector.new
+    detector.map_pattern = "icao-ukr-*"
+    expect(detector.native_detect?).to be true
+    native = detector.call("привет", "privet")
+    expect(native).to eq("icao-ukr-Cyrl-Latn-9303")
+
+    expected = Interscript.detect(
+      "привет", "privet",
+      map_pattern: "icao-ukr-*",
+      multiple: true,
+      compiler: Interscript::Interpreter
+    )
+    expect(Interscript.detect("привет", "privet", map_pattern: "icao-ukr-*", multiple: true))
+      .to eq(expected)
+    expect(Interscript::NativeEngine.engine.detect("привет", "privet", ["icao-ukr-Cyrl-Latn-9303"]))
+      .to eq("icao-ukr-Cyrl-Latn-9303" => 1)
+  end
+
+  it "keeps a custom distance computer on the Ruby loop" do
+    detector = Interscript::Detector.new
+    detector.map_pattern = "icao-ukr-*"
+    detector.distance_computer = Module.new do
+      def self.call(_source, _destination)
+        0
+      end
+    end
+    expect(detector.native_detect?).to be false
+    expect(detector.call("привет", "privet")).to eq("icao-ukr-Cyrl-Latn-9303")
+  end
+
   it "should return valid data when map_pattern isn't selected and multiple is false" do
     skip "unpatterned walk needs the legacy corpus (ISC sweep is gated on a timeout harness)" unless imp_corpus_present
 
