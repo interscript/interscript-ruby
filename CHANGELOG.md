@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.11] — 2026-12-31
+
+### Changed
+
+- The default model index pin moves from `index-v20` to `index-v21`
+  (43 models + 32 aliases), adding `fas-vocalized-poetry-1.0`.
+  `Interscript::ML::IMF.resolve` downloads
+  `index-v21/models-index.yaml` unless `index_url:`,
+  `INTERSCRIPT_ML_INDEX` or `SECRYST_INDEX` overrides it.
+
 ## [3.9.10] — 2026-12-31
 
 ### Added
