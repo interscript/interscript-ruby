@@ -96,6 +96,17 @@ RSpec.describe "ISC semantics — contexts, maybe, capture" do
     end
   end
 
+  it "rules: not_before is a zero-width negative lookbehind and not_after a negative lookahead" do
+    with_map("tst-notbefore-1.isc", context_map(17, 'from "a" to "X" not_before "b"')) do
+      expect(Interscript.transliterate("tst-notbefore-1", "ba", compiler: Interscript::Interpreter)).to eq("ba")
+      expect(Interscript.transliterate("tst-notbefore-1", "ca", compiler: Interscript::Interpreter)).to eq("cX")
+    end
+    with_map("tst-notafter-1.isc", context_map(18, 'from "a" to "X" not_after "b"')) do
+      expect(Interscript.transliterate("tst-notafter-1", "ab", compiler: Interscript::Interpreter)).to eq("ab")
+      expect(Interscript.transliterate("tst-notafter-1", "ac", compiler: Interscript::Interpreter)).to eq("Xc")
+    end
+  end
+
   it "rules: maybe is zero-or-one and participates in longest-match" do
     with_map("tst-maybe-2.isc", <<~ISC) do
       system "TST:xx-Latn:Latn:13" {
@@ -252,6 +263,21 @@ RSpec.describe "ISC semantics — run and to-directives" do
     end
   end
 
+  it "rules: run stage.<name> executes a stage of the same document" do
+    with_map("tst-run-local-1.isc", <<~ISC) do
+      system "TST:xx-Latn:Latn:24" {
+        metadata { authority_id tst; id 24; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        stage first { parallel { sub "a" "A" } }
+        stage main {
+          run stage.first
+          parallel { sub "b" "B" }
+        }
+      }
+    ISC
+      expect(Interscript.transliterate("tst-run-local-1", "ab", compiler: Interscript::Interpreter)).to eq("AB")
+    end
+  end
+
   it "rules: the to upcase directive is unimplemented in the Regexp executor (WO80)" do
     # The corpus's rus map exercises `to upcase` via the legacy path; the
     # ISC executor raises on the directive for both literal and any-class
@@ -312,6 +338,15 @@ RSpec.describe "ISC semantics — funcall and stdlib" do
       "stage main { downcase parallel { sub { from \"b\" to \"B\" } } }")) do
       # downcase applies before the sub (rule order), so b -> B still fires
       expect(Interscript.transliterate("tst-fn-2", "AB")).to eq("aB")
+    end
+  end
+
+  it "rules: separate joins characters; the separator item sets the separator" do
+    with_map("tst-sep-1.isc", system_map(55, "stage main { separate }")) do
+      expect(Interscript.transliterate("tst-sep-1", "abc", compiler: Interscript::Interpreter)).to eq("a b c")
+    end
+    with_map("tst-sep-2.isc", system_map(56, "stage main { separate separator \"-\" }")) do
+      expect(Interscript.transliterate("tst-sep-2", "abc", compiler: Interscript::Interpreter)).to eq("a-b-c")
     end
   end
 
@@ -447,6 +482,84 @@ RSpec.describe "ISC semantics — aliases" do
       expect(Interscript.transliterate("tst-alias-2", "b")).to eq("h")
     end
   end
+
+  it "rules: an unaliased dependency imports its aliases into scope" do
+    lib = <<~ISC
+      system "TST:xx-Latn:Latn:83" {
+        metadata { authority_id tst; id 83; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        aliases { vowel = any("a".."e") }
+        stage main { parallel { sub "z" "Z" } }
+      }
+    ISC
+    runner = <<~ISC
+      system "TST:xx-Latn:Latn:84" {
+        metadata { authority_id tst; id 84; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        dependency "tst-alias-lib-1"
+        stage main { parallel { sub vowel "V" } }
+      }
+    ISC
+    with_map("tst-alias-lib-1.isc", lib) do
+      with_map("tst-alias-imp-1.isc", runner) do
+        expect(Interscript.transliterate("tst-alias-imp-1", "az", compiler: Interscript::Interpreter)).to eq("Vz")
+      end
+    end
+  end
+
+  it "rules: an aliased dependency exposes its aliases only through <alias>.<name>" do
+    lib = <<~ISC
+      system "TST:xx-Latn:Latn:85" {
+        metadata { authority_id tst; id 85; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        aliases { vowel = any("a".."e") }
+        stage main { parallel { sub "z" "Z" } }
+      }
+    ISC
+    qualified = <<~ISC
+      system "TST:xx-Latn:Latn:86" {
+        metadata { authority_id tst; id 86; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        dependency "tst-alias-lib-2" as dep
+        stage main { parallel { sub dep.vowel "V" } }
+      }
+    ISC
+    bare = <<~ISC
+      system "TST:xx-Latn:Latn:87" {
+        metadata { authority_id tst; id 87; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        dependency "tst-alias-lib-2" as dep
+        stage main { parallel { sub vowel "V" } }
+      }
+    ISC
+    with_map("tst-alias-lib-2.isc", lib) do
+      with_map("tst-alias-qual-1.isc", qualified) do
+        expect(Interscript.transliterate("tst-alias-qual-1", "az", compiler: Interscript::Interpreter)).to eq("Vz")
+      end
+      with_map("tst-alias-bare-1.isc", bare) do
+        expect { Interscript.transliterate("tst-alias-bare-1", "az", compiler: Interscript::Interpreter) }
+          .to raise_error(Interscript::SystemConversionError, /Alias vowel not found/)
+      end
+    end
+  end
+
+  it "rules: an alias inside any(...) resolves in class context" do
+    with_map("tst-alias-any-1.isc", <<~ISC) do
+      system "TST:xx-Latn:Latn:88" {
+        metadata { authority_id tst; id 88; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        aliases { vow = any("a".."e") }
+        stage main { parallel { sub any(vow) "V" } }
+      }
+    ISC
+      expect(Interscript.transliterate("tst-alias-any-1", "aei", compiler: Interscript::Interpreter)).to eq("VVi")
+    end
+    with_map("tst-alias-any-2.isc", <<~ISC) do
+      system "TST:xx-Latn:Latn:89" {
+        metadata { authority_id tst; id 89; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        aliases { vow = "aeiou" }
+        stage main { parallel { sub any(vow) "V" } }
+      }
+    ISC
+      # a string-valued alias in any(...) matches as a sequence, not a set
+      expect(Interscript.transliterate("tst-alias-any-2", "xaeiouy", compiler: Interscript::Interpreter)).to eq("xVy")
+      expect(Interscript.transliterate("tst-alias-any-2", "abcx", compiler: Interscript::Interpreter)).to eq("abcx")
+    end
+  end
 end
 
 RSpec.describe "ISC semantics — ML funcall contract" do
@@ -504,5 +617,20 @@ RSpec.describe "ISC semantics — strict parse (adoption ruling)" do
     ])
     skip("maps corpus not mounted") if corpus.empty?
     expect(corpus.size).to be >= 295
+  end
+
+  it "rules: a bare identifier in a stage body is a PARSE ERROR (the strict parse)" do
+    dir = Dir.mktmpdir
+    File.write(File.join(dir, "tst-stray-1.isc"), <<~ISC)
+      system "TST:xx-Latn:Latn:90" {
+        metadata { authority_id tst; id 90; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        stage main { strayident }
+      }
+    ISC
+    Interscript.load_path.unshift(dir)
+    expect { Interscript.transliterate("tst-stray-1", "a", compiler: Interscript::Interpreter) }
+      .to raise_error(Interscript::Isc::ParseError)
+  ensure
+    Interscript.load_path.delete(dir) if dir
   end
 end
