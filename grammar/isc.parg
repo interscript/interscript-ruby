@@ -110,7 +110,7 @@ grammar InterscriptIsc version "1.0.0" edition "v1" {
   # by the parg compiler's shadow lint: "any_character" must precede
   # "any" (longest-first). Semantically identical — keyword is used
   # only under negative lookahead, where any matching branch suffices.
-  keyword = ("parallel" / "sequence" / "stage" / "compose" / "separate" / "system" / "metadata" / "aliases" / "tests" / "notes" / "description" / "name" / "authority" / "dependency" / "run" / "sub" / "before" / "after" / "not_before" / "not_after" / "any_character" / "any" / "none" / "boundary" / "line_start" / "line_end" / "word_boundary" / "downcase" / "upcase" / "title_case" / "capture" / "maybe" / "some" / "ref")
+  keyword = ("parallel" / "sequence" / "stage" / "compose" / "separate" / "system" / "metadata" / "aliases" / "tests" / "notes" / "description" / "name" / "authority" / "dependency" / "run" / "sub" / "before" / "after" / "not_before" / "not_after" / "any_character" / "any" / "none" / "boundary" / "line_start" / "line_end" / "word_boundary" / "downcase" / "upcase" / "title_case" / "reverse" / "strip" / "swapcase" / "capture" / "maybe" / "some" / "ref")
 
   # rule(:zero_width_primitive)
   zw_primitive = (("boundary" / "line_start" / "line_end" / "word_boundary" / "space" / "non_boundary")) as primitive
@@ -203,10 +203,12 @@ grammar InterscriptIsc version "1.0.0" edition "v1" {
   # rule(:separate_directive)
   separate_directive = (("separate")) as separate [whitespace "separator" whitespace ((item_atom) as separator)]
 
-  # rule(:string_case_directive) — title_case takes optional kwargs
+  # rule(:string_case_directive) — title_case takes optional kwargs.
+  # WO19 G6: all six fn-literal names are stage DIRECTIVES; reverse/strip/
+  # swapcase use plain String semantics (ruby Stdlib::Functions).
   kwarg = ((identifier) as kwarg_name) [whitespace] ":" [whitespace] ((quoted_string) as kwarg_value)
   kwarg_list = ((kwarg) as kwarg) 0*(("," [whitespace]) ((kwarg) as kwarg))
-  string_case_directive = (("downcase" / "upcase")) as case / (("title_case") as case [whitespace ((kwarg_list) as case_kwargs)])
+  string_case_directive = (("downcase" / "upcase" / "reverse" / "strip" / "swapcase")) as case / (("title_case") as case [whitespace ((kwarg_list) as case_kwargs)])
 
   # rule(:compose_directive)
   compose_directive = (("compose" / "decompose")) as compose

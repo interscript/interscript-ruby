@@ -124,6 +124,7 @@ module Interscript
               str("none") | str("boundary") | str("line_start") |
               str("line_end") | str("word_boundary") |
               str("downcase") | str("upcase") | str("title_case") |
+              str("reverse") | str("strip") | str("swapcase") |
               str("capture") | str("maybe") | str("some") | str("ref") |
               str("any_character") |
               # ISC-WF-1: ruleset / use / override / languages / when join

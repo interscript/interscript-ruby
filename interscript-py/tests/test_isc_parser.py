@@ -173,6 +173,22 @@ system "s" {
             parse('system "s" {\n  bogus {\n}\n')
         assert exc.value.line == 2
 
+    def test_stray_identifier_in_stage_body_rejected(self):
+        # IS-1 v2 R8.1 strict parse (A4 sync): the parsanol PG grammar
+        # dropped its `noop` alternative, so a bare identifier in a stage
+        # body is a parse error like the Ruby DSL grammar (vector
+        # tst-stray-1) and the Rust portable grammar.
+        with pytest.raises(IscParseError):
+            parse('system "s" { stage main { strayident } }')
+        with pytest.raises(IscParseError):
+            parse('system "s" { stage main { parallel { s sub "a" "A" } } }')
+
+    def test_reverse_strip_swapcase_are_stage_directives(self):
+        # IS-1 v2 §9 (WO19 G6): all six fn-literal names are stage
+        # directives; reverse/strip/swapcase join downcase/upcase.
+        doc = parse('system "s" { stage main { reverse strip swapcase } }')
+        assert [i.name for i in doc.stages[0].items] == ["reverse", "strip", "swapcase"]
+
 
 class TestW3ParseSide:
     def test_languages_declaration(self):

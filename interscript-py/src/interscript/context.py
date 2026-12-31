@@ -50,22 +50,52 @@ class ExecutionContext:
             return None
         return self.language if self.language in self.map.languages else None
 
+    def _imports(self, map_: CompiledMap) -> tuple[str, ...]:
+        """The targets whose aliases join the bare alias scope: only the
+        UNALIASED dependency declarations (IS-1 v2 R6.2). A legacy IR
+        without `dependency_imports` treats every dependency as an
+        import (the pre-ruling behaviour)."""
+        if map_.dependency_imports is not None:
+            return map_.dependency_imports
+        return map_.dependencies
+
+    def _resolve_in_scope(self, map_: CompiledMap, name: str) -> Item | None:
+        """`Document#imported_aliases[name]`: the map's own aliases
+        first, then each imported (unaliased) dependency's OWN aliases
+        (own aliases win over imported ones; one level, matching ruby's
+        `d.document.aliases.merge(aliases)`)."""
+        resolved = map_.aliases.get(name)
+        if resolved is not None or self.loader is None:
+            return resolved
+        for dep in self._imports(map_):
+            try:
+                dep_map = self.loader.load(dep)
+            except MapNotFoundError:
+                continue
+            dep_alias = dep_map.aliases.get(name)
+            if dep_alias is not None:
+                return dep_alias
+        return None
+
     def resolve_alias(self, name: str) -> Item | None:
-        """Resolve an alias against the current map, then (one level)
-        against the map's declared dependencies."""
+        """Resolve an alias per IS-1 v2 R6.2–R6.4:
+        - `<alias>.<name>`: qualified through the dependency declared
+          `as <alias>`; resolves the dependency document's own alias
+          (then its imported aliases), never the current map;
+        - bare name: the current map's own aliases, then the aliases of
+          UNALIASED dependency declarations only (aliased dependencies
+          are not imports; a bare reference to them is an error)."""
         if name in self._alias_cache:
             return self._alias_cache[name]
-        resolved = self.map.aliases.get(name)
-        if resolved is None and self.loader is not None:
-            for dep in self.map.dependencies:
-                try:
-                    dep_map = self.loader.load(dep)
-                except MapNotFoundError:
-                    continue
-                dep_alias = dep_map.aliases.get(name)
-                if dep_alias is not None:
-                    resolved = dep_alias
-                    break
+        if "." in name:
+            prefix, rest = name.split(".", 1)
+            target = self.map.dependency_aliases.get(prefix)
+            resolved: Item | None = None
+            if target is not None and self.loader is not None:
+                dep_map = self.load_dependency(target)
+                resolved = self._resolve_in_scope(dep_map, rest)
+        else:
+            resolved = self._resolve_in_scope(self.map, name)
         if resolved is not None:
             self._alias_cache[name] = resolved
         return resolved

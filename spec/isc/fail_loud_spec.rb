@@ -82,9 +82,10 @@ RSpec.describe "WO18 — interpreter fail-loud behavior" do
     end
 
     it "reverse/strip/swapcase dispatch through the Funcall path" do
-      # reverse/strip/swapcase are fn literals (`to` position) in the ISC
-      # grammar — not stage directives — so the executable surface is the
-      # Funcall rule; the legacy DSL builds one per available_function.
+      # reverse/strip/swapcase are both fn literals (`to` position) and
+      # stage directives (WO19 G6; IS-1 v2 §9) in the ISC grammar; the
+      # legacy DSL builds one per available_function. The ISC directive
+      # spelling is pinned by semantics_spec.rb (tst-fn-5..7).
       expect(stage { reverse }.call("abc")).to eq("cba")
       expect(stage { strip }.call("  a b  ")).to eq("a b")
       expect(stage { swapcase }.call("aBc")).to eq("AbC")
