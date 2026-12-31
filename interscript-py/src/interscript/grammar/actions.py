@@ -306,13 +306,19 @@ class TreeToDocument:
             return CaptureRefItem(id=int(_text(digit))), "item"
         if "alias" in h:
             a = _hash(h["alias"])
-            # DEVIATION (grammar fidelity, ts parity): a qualified alias
-            # reference inside items (`a.b`) is accepted by the grammar and
-            # spelled with the dot; the hand parser's identifier scan
-            # stopped at the dot and rejected the reference. The corpus is
-            # dotted-alias-free.
-            q = "." + _identifier(a["qualified_name"]) if "qualified_name" in a else ""
-            return AliasItem(name=_identifier(a) + q), "item"
+            # A qualified alias reference (`dep.name`) carries the dep
+            # alias in `map` and the member name in `name`, matching
+            # ruby's JSON-IR Alias shape (the grammar captures the
+            # qualifier as `identifier` and the member as
+            # `qualified_name`); the runtime resolves it through the
+            # compiled map's dependencyAliases (IS-1 v2 R6.4), never as
+            # a literal alias name.
+            if "qualified_name" in a:
+                return (
+                    AliasItem(name=_identifier(a["qualified_name"]), map=_identifier(a)),
+                    "item",
+                )
+            return AliasItem(name=_identifier(a)), "item"
         raise ValueError(f"unknown item atom {sorted(h.keys())}")
 
     def any(self, h: Hash) -> Any:
@@ -386,13 +392,15 @@ class TreeToDocument:
         return v if isinstance(v, list) else [v]
 
     def rule_list(self, trees: list) -> list:
-        """rule_items for parallel/sequence blocks: skip comment/noop rows;
-        `use` directives splice into the pass (canonical grammar
-        rule_line — the expansion resolves them in place, spec §3.2)."""
+        """rule_items for parallel/sequence blocks: skip comment rows
+        (stray identifiers are a parse error since the strict-parse sync,
+        IS-1 v2 R8.1); `use` directives splice into the pass (canonical
+        grammar rule_line — the expansion resolves them in place, spec
+        §3.2)."""
         out: list[Any] = []
         for t in trees:
             h = _hash(t)
-            if "comment" in h or "noop" in h:
+            if "comment" in h:
                 continue
             if "use" in h:
                 out.append(self.use_item(_hash(h["use"])))
@@ -406,7 +414,7 @@ class TreeToDocument:
         out: list[Any] = []
         for tree in trees:
             h = _hash(tree)
-            if "comment" in h or "noop" in h:
+            if "comment" in h:
                 continue
             if "bare_rule" in h:
                 out.append(self.rule(h["bare_rule"]))

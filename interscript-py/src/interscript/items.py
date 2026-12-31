@@ -54,6 +54,16 @@ def _compiled(re_src: str, literal: str) -> CompiledItem:
     return CompiledItem(re=re_src, literal=literal)
 
 
+def _alias_key(item: AliasItem) -> str:
+    """The lookup key for an alias reference: a dependency-qualified
+    reference arrives either with the ``map`` field (ruby JsonIR /
+    Node::Item::Alias) or dotted in ``name`` (legacy ISC action-layer
+    spelling); both resolve as ``<map>.<name>`` (IS-1 v2 R6.4)."""
+    if item.map:
+        return f"{item.map}.{item.name}"
+    return item.name
+
+
 def _string_charset(value: str) -> CompiledItem:
     """Compile a string charset as a per-character SET (class context).
     Mirrors rs convert_class_alias expanding Item::Str into one entry
@@ -103,31 +113,37 @@ def compile_item(
         return _compiled("\\" + str(item.id), f"${item.id}")
     if kind == "alias":
         assert isinstance(item, AliasItem)
-        if item.name in ALIAS_COMPILED:
+        key = _alias_key(item)
+        # Stdlib aliases and fn-literal guards apply only to unqualified
+        # references: `dep.name` resolves through the dependency.
+        if not item.map and item.name in ALIAS_COMPILED:
             a = _alias_compiled(item.name)
             return _compiled(a.re, a.literal)
         # WO19 G6 item 2: a fn literal in FROM position is map-logic
         # damage — raise the named error instead of the misleading
         # "Alias <name> not found".
-        if item.name in FN_LITERALS:
+        if not item.map and item.name in FN_LITERALS:
             raise MapLogicError(
                 f'function literal "{item.name}" in from position '
                 "(fn literals are directives or to-funcalls, not from values)"
             )
-        resolved = ctx.resolve_alias(item.name)
+        resolved = ctx.resolve_alias(key)
         # WO18 G3 (parity audit): an unresolved alias is map-logic
         # damage, not an empty matcher. Compiling re="" matched at every
         # string boundary and silently spliced the replacement text
         # ("a" -> "XaX"); ruby raises SystemConversionError and rs
         # fails at load.
         if resolved is None:
-            raise MapLogicError(f"Alias {item.name} not found")
+            raise MapLogicError(f"Alias {key} not found")
         if (
             class_ctx
-            and item.name not in ctx.map.aliases
+            and "." not in key
+            and key not in ctx.map.aliases
             and resolved.kind == "string"
         ):
-            # Imported charset alias in class position: per-char set.
+            # Imported charset alias in class position: per-char set. A
+            # qualified `<alias>.<name>` reference is not an import and
+            # keeps word (sequence) semantics, matching ruby/rs.
             assert isinstance(resolved, StringItem)
             return _string_charset(resolved.value)
         return compile_item(resolved, ctx, class_ctx)
@@ -199,9 +215,10 @@ def compile_to_literal(item: Item, ctx: ExecutionContext) -> str | None:
         return item.value
     if kind == "alias":
         assert isinstance(item, AliasItem)
-        if item.name in ALIAS_COMPILED:
+        key = _alias_key(item)
+        if not item.map and item.name in ALIAS_COMPILED:
             return None if ALIAS_COMPILED[item.name].literal == "" else ALIAS_COMPILED[item.name].literal
-        resolved = ctx.resolve_alias(item.name)
+        resolved = ctx.resolve_alias(key)
         if resolved is None:
             return None
         return compile_to_literal(resolved, ctx)
@@ -242,9 +259,9 @@ def expand_from_literals(item: Item, ctx: ExecutionContext) -> list[str] | None:
         return [item.value]
     if kind == "alias":
         assert isinstance(item, AliasItem)
-        if item.name in ALIAS_COMPILED:
+        if not item.map and item.name in ALIAS_COMPILED:
             return None
-        resolved = ctx.resolve_alias(item.name)
+        resolved = ctx.resolve_alias(_alias_key(item))
         if resolved is None:
             return None
         return expand_from_literals(resolved, ctx)
@@ -294,11 +311,11 @@ def max_length_of_item(item: Item, ctx: ExecutionContext) -> int:
         return 1
     if kind == "alias":
         assert isinstance(item, AliasItem)
-        if item.name == "none":
+        if not item.map and item.name == "none":
             return 0
-        if item.name in ALIAS_COMPILED:
+        if not item.map and item.name in ALIAS_COMPILED:
             return 1
-        resolved = ctx.resolve_alias(item.name)
+        resolved = ctx.resolve_alias(_alias_key(item))
         return max_length_of_item(resolved, ctx) if resolved else 1
     if kind == "any":
         assert isinstance(item, AnyItem)

@@ -161,7 +161,9 @@ grammar InterscriptIsc version "0.1.0" {
 
   rule = block_rule / compact_rule
 
-  comment_item = (("#" *(!%x0A chr)) as comment) / ((!(keyword) identifier) as noop)
+  # rule(:comment_item) — strict parse: comments only, no stray
+  # identifiers (WO87/A4 ruling; synced to the generated TS/Py parsers).
+  comment_item = ("#" *(!%x0A chr)) as comment
   # ISC-WF-1 §3.2: a `use` directive is a rule-line item — items inside a
   # parallel/sequence block participate in that block's single pass, and
   # the expansion flattens the referenced ruleset's rules at this
