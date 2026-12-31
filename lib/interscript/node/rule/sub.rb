@@ -7,16 +7,20 @@ class Interscript::Node::Rule::Sub < Interscript::Node::Rule
   # ISC-WF-1 W3: the language guard (`when kur, chv`). nil = unguarded.
   attr_accessor :when_languages
 
+  # IS-1 v2 R10.1: the ISC grammar's inline `to` fn literals. The parser
+  # lowers a `function` atom (`Items::Function`) to one of these Symbols;
+  # the executor applies the named Stdlib::Functions method to the
+  # MATCHED text (sequential and parallel alike).
+  FUNCTION_LITERALS = %i[upcase downcase title_case reverse strip swapcase].freeze
+
   def initialize(from, to,
     before: nil, not_before: nil,
     after: nil, not_after: nil,
     priority: nil, reverse_run: nil,
     when_languages: nil)
     self.from = Interscript::Node::Item.try_convert from
-    self.to = if to == :upcase
-      :upcase
-    elsif to == :downcase
-      :downcase
+    self.to = if Symbol === to && FUNCTION_LITERALS.include?(to)
+      to
     else
       Interscript::Node::Item.try_convert to
     end

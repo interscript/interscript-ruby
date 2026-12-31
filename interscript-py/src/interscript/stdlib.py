@@ -41,10 +41,14 @@ def regexp_escape(text: str) -> str:
 @dataclass
 class _TrieNode:
     children: dict[int, _TrieNode]
-    match: str | None = None
+    # A literal replacement, or a callable applied to the matched text
+    # (IS-1 v2 R10.1: a `to` fn literal).
+    match: str | Callable[[str], str] | None = None
 
 
-def compile_parallel_tree(pairs: list[tuple[str, str]]) -> _TrieNode:
+def compile_parallel_tree(
+    pairs: list[tuple[str, str | Callable[[str], str]]],
+) -> _TrieNode:
     """Build a trie from (from, to) pairs. Port of
     `Interscript::Stdlib.parallel_replace_compile_tree`."""
     root = _TrieNode(children={})
@@ -75,7 +79,7 @@ def parallel_replace_tree(text: str, tree: _TrieNode) -> str:
     while i < length:
         branch = tree
         match_len = 0
-        match_repl: str | None = None
+        match_repl: str | Callable[[str], str] | None = None
         j = 0
         while i + j < length:
             nxt = branch.children.get(ord(text[i + j]))
@@ -87,7 +91,8 @@ def parallel_replace_tree(text: str, tree: _TrieNode) -> str:
                 match_repl = branch.match
             j += 1
         if match_repl is not None and match_len > 0:
-            out.append(match_repl)
+            matched = text[i : i + match_len]
+            out.append(match_repl(matched) if callable(match_repl) else match_repl)
             i += match_len
         else:
             out.append(text[i])
@@ -95,7 +100,9 @@ def parallel_replace_tree(text: str, tree: _TrieNode) -> str:
     return "".join(out)
 
 
-def parallel_replace(text: str, pairs: list[tuple[str, str]]) -> str:
+def parallel_replace(
+    text: str, pairs: list[tuple[str, str | Callable[[str], str]]]
+) -> str:
     if not pairs:
         return text
     return parallel_replace_tree(text, compile_parallel_tree(pairs))

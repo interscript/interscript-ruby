@@ -278,11 +278,12 @@ RSpec.describe "ISC semantics — run and to-directives" do
     end
   end
 
-  it "rules: the to upcase directive is unimplemented in the Regexp executor (WO80)" do
-    # The corpus's rus map exercises `to upcase` via the legacy path; the
-    # ISC executor raises on the directive for both literal and any-class
-    # froms. IS-1 v2 must either specify the directive or scope it out
-    # for the ISC engine (the A4 decision).
+  it "rules: a to fn literal applies to the matched text in a parallel block (R10.1)" do
+    # WO80/A4 §15 item 4 closed: the parallel trie carries the fn
+    # literal as a callable replacement, so the matched key is passed to
+    # the function. (The pre-fix Regexp executor raised
+    # `NoMethodError: nth_string`; TS/Py silently no-op'd and the rs
+    # tree path replaced the match with the empty string.)
     with_map("tst-up-1.isc", <<~ISC) do
       system "TST:xx-Latn:Latn:21" {
         metadata {
@@ -295,8 +296,7 @@ RSpec.describe "ISC semantics — run and to-directives" do
         stage main { parallel { sub { from any("a".."c") to upcase } } }
       }
     ISC
-      expect { Interscript.transliterate("tst-up-1", "abc", compiler: Interscript::Interpreter) }
-        .to raise_error(NoMethodError, /nth_string/)
+      expect(Interscript.transliterate("tst-up-1", "abc", compiler: Interscript::Interpreter)).to eq("ABC")
     end
   end
 end
@@ -632,5 +632,149 @@ RSpec.describe "ISC semantics — strict parse (adoption ruling)" do
       .to raise_error(Interscript::Isc::ParseError)
   ensure
     Interscript.load_path.delete(dir) if dir
+  end
+end
+
+RSpec.describe "ISC semantics — fn literals in `to` (R10.1)" do
+  def with_map(name, body)
+    dir = Dir.mktmpdir
+    File.write(File.join(dir, name), body)
+    Interscript.load_path.unshift(dir)
+    yield
+  ensure
+    Interscript.load_path.delete(dir) if dir
+  end
+
+  def fn_map(id, body)
+    <<~ISC
+      system "TST:xx-Latn:Latn:#{id}" {
+        metadata { authority_id tst; id #{id}; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        #{body}
+      }
+    ISC
+  end
+
+  def interp(name, text)
+    Interscript.transliterate(name, text, compiler: Interscript::Interpreter)
+  end
+
+  # R10.1: a `to` fn literal applies the function to the MATCHED text,
+  # never the whole string. The six grammar fn literals
+  # (concerns/items.rb:36-40) are exercised in sequential rules and in
+  # parallel rules (trie path and megaregexp fallback).
+  {
+    "upcase" => ['sub "a" upcase', "abca", "AbcA"],
+    "downcase" => ['sub "A" downcase', "AbA", "aba"],
+    "reverse" => ['sub "ab" reverse', "abab", "baba"],
+    "strip" => ['sub " a " strip', "x a y", "xay"],
+    "swapcase" => ['sub "aB" swapcase', "aBx", "Abx"],
+    "title_case" => ['sub "ab" title_case', "ab cd", "Ab cd"]
+  }.each_with_index do |(fn, (rule, input, expected)), idx|
+    it "rules: sequential `to #{fn}` applies the fn to the matched text" do
+      with_map("tst-fnlit-seq-#{fn}.isc", fn_map(100 + idx, "stage main { #{rule} }")) do
+        expect(interp("tst-fnlit-seq-#{fn}", input)).to eq(expected)
+      end
+    end
+
+    it "rules: parallel `to #{fn}` applies the fn to the matched text (trie path)" do
+      with_map("tst-fnlit-par-#{fn}.isc", fn_map(110 + idx, "stage main { parallel { #{rule} } }")) do
+        expect(interp("tst-fnlit-par-#{fn}", input)).to eq(expected)
+      end
+    end
+  end
+
+  it "rules: parallel `to upcase` on an any-class from applies to each match (tst-up-1)" do
+    with_map("tst-up-1.isc", fn_map(21, 'stage main { parallel { sub { from any("a".."c") to upcase } } }')) do
+      expect(interp("tst-up-1", "abc")).to eq("ABC")
+    end
+  end
+
+  it "rules: a constrained parallel block (megaregexp path) applies the fn literal to the match" do
+    with_map("tst-fnlit-mega-up.isc", fn_map(121,
+      'stage main { parallel { sub { from any("a".."c") to upcase before "x" } } }')) do
+      expect(interp("tst-fnlit-mega-up", "xabc")).to eq("xAbc")
+    end
+    with_map("tst-fnlit-mega-up2.isc", fn_map(122,
+      'stage main { parallel { sub { from "c" to upcase after "x" } } }')) do
+      expect(interp("tst-fnlit-mega-up2", "abcx")).to eq("abCx")
+    end
+    with_map("tst-fnlit-mega-rev.isc", fn_map(123,
+      'stage main { parallel { sub { from "ab" to reverse after "x" } } }')) do
+      expect(interp("tst-fnlit-mega-rev", "abx")).to eq("bax")
+    end
+    with_map("tst-fnlit-mega-title.isc", fn_map(124,
+      'stage main { parallel { sub { from "ab" to title_case after "x" } } }')) do
+      expect(interp("tst-fnlit-mega-title", "abx")).to eq("Abx")
+    end
+  end
+
+  it "rules: fn literals keep tree-mode last-declared-wins for duplicate froms" do
+    # §3 duplicate-from precedence applies to a parallel block carrying
+    # a fn literal too: the trie stores a callable replacement without
+    # pushing the block onto the megaregexp path (which would resolve
+    # first-declared-wins).
+    with_map("tst-fnlit-dup-1.isc", fn_map(131,
+      'stage main { parallel { sub "a" upcase sub "a" "2" } }')) do
+      expect(interp("tst-fnlit-dup-1", "a")).to eq("2")
+    end
+    with_map("tst-fnlit-dup-2.isc", fn_map(132,
+      'stage main { parallel { sub "a" "1" sub "a" upcase } }')) do
+      expect(interp("tst-fnlit-dup-2", "a")).to eq("A")
+    end
+  end
+end
+
+RSpec.describe "ISC semantics — word_boundary / non_boundary primitives (R7.2/R7.3)" do
+  def with_map(name, body)
+    dir = Dir.mktmpdir
+    File.write(File.join(dir, name), body)
+    Interscript.load_path.unshift(dir)
+    yield
+  ensure
+    Interscript.load_path.delete(dir) if dir
+  end
+
+  def prim_map(id, body)
+    <<~ISC
+      system "TST:xx-Latn:Latn:#{id}" {
+        metadata { authority_id tst; id #{id}; language iso-639-2:xx; source_script Latn; destination_script Latn }
+        #{body}
+      }
+    ISC
+  end
+
+  def interp(name, text)
+    Interscript.transliterate(name, text, compiler: Interscript::Interpreter)
+  end
+
+  it "rules: word_boundary is the grammar-token synonym of boundary (\\b)" do
+    with_map("tst-wb-seq.isc", prim_map(201, 'stage main { sub word_boundary "X" }')) do
+      expect(interp("tst-wb-seq", "a b")).to eq("XaX XbX")
+    end
+    with_map("tst-boundary-seq.isc", prim_map(202, 'stage main { sub boundary "X" }')) do
+      expect(interp("tst-boundary-seq", "a b")).to eq("XaX XbX")
+    end
+  end
+
+  it "rules: non_boundary is the grammar-token synonym of non_word_boundary (\\B)" do
+    with_map("tst-nb-seq.isc", prim_map(203, 'stage main { sub non_boundary "X" }')) do
+      expect(interp("tst-nb-seq", "ab cd")).to eq("aXb cXd")
+    end
+    with_map("tst-nwb-seq.isc", prim_map(204, 'stage main { sub non_word_boundary "X" }')) do
+      expect(interp("tst-nwb-seq", "ab cd")).to eq("aXb cXd")
+    end
+  end
+
+  it "rules: word_boundary / non_boundary resolve inside parallel blocks" do
+    with_map("tst-wb-par.isc", prim_map(205,
+      'stage main { parallel { sub { from "d" + word_boundary to "D" } } }')) do
+      expect(interp("tst-wb-par", "d a")).to eq("D a")
+      expect(interp("tst-wb-par", "da")).to eq("da")
+    end
+    with_map("tst-nb-par.isc", prim_map(206,
+      'stage main { parallel { sub { from "a" + non_boundary to "A" } } }')) do
+      expect(interp("tst-nb-par", "ab")).to eq("Ab")
+      expect(interp("tst-nb-par", "a b")).to eq("a b")
+    end
   end
 end

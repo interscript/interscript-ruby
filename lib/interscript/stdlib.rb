@@ -1,10 +1,40 @@
 class Interscript::Stdlib
+  # An inline `to` function literal (`to upcase`, IS-1 v2 R10.1)
+  # carried through the parallel trie: the matched text is passed to the
+  # named Stdlib::Functions method. Value-equal by name so the
+  # compiled-tree cache key (`Array#hash`) is stable across rebuilds.
+  class FunctionLiteral
+    attr_reader :name
+
+    def initialize(name)
+      @name = name.to_sym
+    end
+
+    def call(match)
+      Interscript::Stdlib::Functions.public_send(name, match)
+    end
+
+    def ==(other)
+      other.is_a?(FunctionLiteral) && other.name == name
+    end
+    alias_method :eql?, :==
+
+    def hash
+      [self.class, name].hash
+    end
+  end
+
   ALIASES = {
     any_character: ".",
     none: "",
     space: " ",
     whitespace: "[\\b \\t\\0\\r\\n]",
     boundary: "\\b",
+    # IS-1 v2 R7.2/R7.3: grammar-token synonyms of the Stdlib boundary
+    # aliases (`word_boundary` == `boundary`, `non_boundary` ==
+    # `non_word_boundary`).
+    word_boundary: "\\b",
+    non_boundary: "\\B",
     non_word_boundary: "\\B",
     word: "\\w",
     not_word: "\\W",
@@ -23,7 +53,7 @@ class Interscript::Stdlib
   end
 
   def self.boundary_like_alias?(a)
-    %i[line_start line_end string_start string_end boundary non_word_boundary].include?(a)
+    %i[line_start line_end string_start string_end boundary word_boundary non_boundary non_word_boundary].include?(a)
   end
 
   # The compiled-replacement tree cache is per-Ractor: a Ractor cannot read
@@ -49,9 +79,9 @@ class Interscript::Stdlib
       idx = lm.named_captures.compact.keys.first[1..].to_i
       # A deferred replacement (a `to` whose parstr build raises
       # eagerly — rs renders replacements only when a rule fires)
-      # builds now.
+      # builds now. A fn literal (R10.1) receives the matched text.
       replacement = subs_hash[idx]
-      replacement.is_a?(Proc) ? replacement.call : replacement
+      (replacement.is_a?(Proc) || replacement.is_a?(FunctionLiteral)) ? replacement.call(match) : replacement
     end
   end
 
@@ -77,7 +107,7 @@ class Interscript::Stdlib
       # standard:disable Style/GlobalVars (deliberate $DEBUG / -d-flag debug idiom)
       $subs_matches << debug_info
       # standard:enable Style/GlobalVars
-      replacement.is_a?(Proc) ? replacement.call : replacement
+      (replacement.is_a?(Proc) || replacement.is_a?(FunctionLiteral)) ? replacement.call(match) : replacement
     end
   end
 
@@ -162,7 +192,7 @@ class Interscript::Stdlib
 
       if match
         i += match.length
-        newstr << repl
+        newstr << (repl.is_a?(FunctionLiteral) ? repl.call(match) : repl)
       else
         newstr << c
         i += 1

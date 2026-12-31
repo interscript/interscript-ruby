@@ -2,6 +2,12 @@ class Interscript::Interpreter < Interscript::Compiler
   # ISC-WF-1 W3 `language:` selection (Interscript.transliterate).
   include Interscript::LanguageAware
 
+  # IS-1 v2 R10.1: the grammar's inline `to` fn literals. Each applies
+  # the named Stdlib::Functions method to the MATCHED text — sequential
+  # and parallel alike. `Items::Function` lowers to a Symbol; anything
+  # else in `to` is a replacement item.
+  FUNCTION_LITERALS = Interscript::Node::Rule::Sub::FUNCTION_LITERALS
+
   attr_accessor :map
   def compile(map, _: nil)
     @map = map
@@ -139,6 +145,12 @@ class Interscript::Interpreter < Interscript::Compiler
       @run_chain = run_chain
     end
 
+    # R10.1: a `to` value is a fn literal when the grammar lowered a
+    # function atom to its Symbol (`Items::Function` -> `:upcase`, ...).
+    def function_literal? to
+      to.is_a?(Symbol) && Interscript::Interpreter::FUNCTION_LITERALS.include?(to)
+    end
+
     # ISC-WF-1 W3 guard applicability. Unguarded rules always apply; a
     # guarded rule applies only under a selected language that its `when`
     # list contains. Inert rules are absent from the pass (spec §5.1).
@@ -208,7 +220,15 @@ class Interscript::Interpreter < Interscript::Compiler
               raise Interscript::SystemConversionError, "Can't parallelize rules with :not_before" if i.not_before
               raise Interscript::SystemConversionError, "Can't parallelize rules with :not_after" if i.not_after
               next if i.reverse_run == true
-              subs_array << [build_item(i.from, :par), build_item(i.to, :parstr)]
+              # R10.1 in the trie: a fn-literal `to` carries a callable
+              # replacement (the matched key is passed to the function),
+              # keeping tree-mode longest-match and last-declared-wins.
+              to_value = if function_literal?(i.to)
+                Interscript::Stdlib::FunctionLiteral.new(i.to)
+              else
+                build_item(i.to, :parstr)
+              end
+              subs_array << [build_item(i.from, :par), to_value]
             end
             tree = Interscript::Stdlib.parallel_replace_compile_tree(subs_array) # .sort_by{|k,v| -k.length})
             @str = Interscript::Stdlib.parallel_replace_tree(@str, tree)
@@ -251,10 +271,16 @@ class Interscript::Interpreter < Interscript::Compiler
               # rule never matches (WO20 reverse-golden bgnpcgn-per /
               # un-prs family). Defer the build to match time in that
               # case.
-              begin
-                replacement = build_item(i.to, :str)
-              rescue Interscript::SystemConversionError
-                replacement = -> { build_item(i.to, :str) }
+              # R10.1: a fn-literal `to` applies the function to the
+              # matched text (the gsub block passes the match).
+              replacement = if function_literal?(i.to)
+                Interscript::Stdlib::FunctionLiteral.new(i.to)
+              else
+                begin
+                  build_item(i.to, :str)
+                rescue Interscript::SystemConversionError
+                  ->(_match) { build_item(i.to, :str) }
+                end
               end
               subs_array << [pattern, replacement]
             end
@@ -285,10 +311,9 @@ class Interscript::Interpreter < Interscript::Compiler
         end
       when Interscript::Node::Rule::Sub
         return @str unless guard_applies?(r)
-        @str = if r.to == :upcase
-          @str.gsub(Regexp.new(build_regexp(r)), &:upcase)
-        elsif r.to == :downcase
-          @str.gsub(Regexp.new(build_regexp(r)), &:downcase)
+        @str = if function_literal?(r.to)
+          fn = r.to
+          @str.gsub(Regexp.new(build_regexp(r))) { |match| Interscript::Stdlib::Functions.public_send(fn, match) }
         else
           @str.gsub(Regexp.new(build_regexp(r)), build_item(r.to, :str))
         end

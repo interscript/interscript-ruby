@@ -191,7 +191,9 @@ def _execute_sub_rule(rule: SubRule, ctx: ExecutionContext) -> None:
         tmpl = replacement
         fn: Callable[[regex.Match], str] = lambda m: _resolve_template(tmpl, m)
     else:
-        fn = replacement
+        # The replacement callable takes the matched TEXT (R10.1).
+        to_fn = replacement
+        fn = lambda m, _f=to_fn: _f(m.group(0))
     ctx.current = re.sub(fn, ctx.current)
 
 
@@ -293,20 +295,23 @@ def _execute_parallel(rule: ParallelRule, ctx: ExecutionContext) -> None:
     any_constrained = any(not _tree_compatible(r, ctx) for r in sub_rules)
 
     if not any_constrained:
-        # Tree mode: every `from` expands to literals; rules whose `to`
-        # is an inline funcall or non-literal are skipped (mirrors TS).
-        flagged: list[tuple[str, str, bool]] = []  # (from_lit, to_lit, guarded)
+        # Tree mode: every `from` expands to literals. A `to` fn literal
+        # (IS-1 v2 R10.1) is carried as a callable applied to the matched
+        # text; non-literal `to` items are skipped (mirrors TS).
+        flagged: list[tuple[str, str | Callable[[str], str], bool]] = []
         for r in sub_rules:
+            to_val: str | Callable[[str], str] | None
             if r.to is not None and r.to.kind == "funcall_inline":
-                continue
-            to_lit = compile_to_literal(r.to, ctx) if r.to is not None else ""
-            if to_lit is None:
+                to_val = _build_replacement(r.to, ctx)
+            else:
+                to_val = compile_to_literal(r.to, ctx) if r.to is not None else ""
+            if to_val is None:
                 continue
             from_alts = expand_from_literals(r.from_, ctx)  # type: ignore[arg-type]
             if from_alts is None:
                 continue
             for from_lit in from_alts:
-                flagged.append((from_lit, to_lit, r.when is not None))
+                flagged.append((from_lit, to_val, r.when is not None))
         # §5.2 at string level: an expanded literal shared by a
         # guard-applicable rule and an unguarded rule keeps the guard.
         guarded_literals = {f for f, _t, g in flagged if g}
@@ -411,9 +416,10 @@ class _MegaMatch:
 
 def _build_replacement(
     to: object, ctx: ExecutionContext
-) -> str | Callable[[regex.Match], str]:
+) -> str | Callable[[str], str]:
     """Replacement for a sub rule: the compiled literal of the `to` item,
-    a callable for inline funcalls, or "" when `to` is absent."""
+    a callable for inline funcalls (taking the matched TEXT), or "" when
+    `to` is absent."""
     if to is None:
         return ""
     if getattr(to, "kind", None) == "funcall_inline":
@@ -421,5 +427,5 @@ def _build_replacement(
         fn = _resolve_function(ctx, to.name)
         if fn is None:
             raise MapLogicError(f"unknown inline function: {to.name}")
-        return lambda m: fn(m.group(0), {})
+        return lambda matched, _fn=fn: _fn(matched, {})
     return compile_item(to, ctx).literal  # type: ignore[arg-type]

@@ -85,7 +85,7 @@ module Interscript
       end
 
       def target(to)
-        return to.to_s if %i[upcase downcase].include?(to)
+        return to.to_s if Interscript::Node::Rule::Sub::FUNCTION_LITERALS.include?(to)
 
         item(to)
       end
