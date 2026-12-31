@@ -355,6 +355,11 @@ ALIAS_COMPILED: dict[str, _StdlibAlias] = {
     # form and so do we.
     "boundary": _StdlibAlias(re=_BOUNDARY_RE, literal=""),
     "non_word_boundary": _StdlibAlias(re=_NON_WORD_BOUNDARY_RE, literal=""),
+    # IS-1 v2 R7.2/R7.3: grammar-token synonyms of the Stdlib boundary
+    # aliases (`word_boundary` == `boundary`, `non_boundary` ==
+    # `non_word_boundary`).
+    "word_boundary": _StdlibAlias(re=_BOUNDARY_RE, literal=""),
+    "non_boundary": _StdlibAlias(re=_NON_WORD_BOUNDARY_RE, literal=""),
     # word / not_word mirror Ruby's default ASCII-only \w / \W on purpose.
     "word": _StdlibAlias(re="[A-Za-z0-9_]", literal=""),
     "not_word": _StdlibAlias(re="[^A-Za-z0-9_]", literal=""),

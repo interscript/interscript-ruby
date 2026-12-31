@@ -87,7 +87,14 @@ REVERSE_FUNCTION: dict[str, str] = {
 # `LineEnd` — the ISC grammar has no string_start/string_end
 # spellings). Names as the ISC parser emits them.
 BOUNDARY_LIKE_ALIASES: frozenset[str] = frozenset(
-    {"boundary", "non_boundary", "non_word_boundary", "line_start", "line_end"}
+    {
+        "boundary",
+        "word_boundary",
+        "non_boundary",
+        "non_word_boundary",
+        "line_start",
+        "line_end",
+    }
 )
 
 # The compiled-IR form of ruby's `none` (converter lowering).

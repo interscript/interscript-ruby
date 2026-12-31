@@ -554,8 +554,9 @@ class TestParseBoundaryFuzzFamilies:
             )
 
     def test_zero_width_primitive_in_compound_from_parses(self):
-        # maps#293 family B1: ruby/ts/rs parse-accept (then fail at
-        # execution with named logic errors); py must accept at parse too.
+        # maps#293 family B1: ruby/ts/rs parse-accept; py must accept at
+        # parse too. (`word_boundary` resolves as the `boundary` synonym
+        # since IS-1 v2 R7.2.)
         doc = parse(
             'system "s" { stage main { sequence { sub { '
             'from word_boundary + capture(some("z")) + word_boundary '

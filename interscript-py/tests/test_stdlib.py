@@ -41,6 +41,12 @@ class TestParallelReplace:
     def test_multibyte(self):
         assert parallel_replace("нос Бяга", [("н", "n"), ("о", "o"), ("с", "s")]) == "nos Бяга"
 
+    def test_tree_callable_replacement_receives_matched_text(self):
+        # IS-1 v2 R10.1: a `to` fn literal is a callable applied to the
+        # matched text in the trie pass.
+        tree = compile_parallel_tree([("ab", lambda m: m.upper())])
+        assert parallel_replace_tree("xaby", tree) == "xABy"
+
     def test_tree_walk_matches_naive_reference(self):
         pairs = [("a", "1"), ("ab", "2"), ("bc", "3"), ("c", "4")]
         tree = compile_parallel_tree(pairs)
