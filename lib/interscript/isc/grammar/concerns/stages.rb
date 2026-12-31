@@ -87,10 +87,14 @@ module Interscript
                 item_atom.as(:separator)).maybe
           end
 
-          # `downcase`, `upcase`, `title_case` — string-case directives.
-          # title_case takes an optional word_separator kwarg.
+          # `downcase`, `upcase`, `reverse`, `strip`, `swapcase`,
+          # `title_case` — string-case directives. WO19 G6: all six
+          # fn-literal names are stage directives; reverse/strip/swapcase
+          # use plain String semantics (Stdlib::Functions). title_case
+          # takes an optional word_separator kwarg.
           rule(:string_case_directive) do
-            (str("downcase") | str("upcase")).as(:case) |
+            (str("downcase") | str("upcase") | str("reverse") |
+              str("strip") | str("swapcase")).as(:case) |
               (str("title_case").as(:case) >>
                 (whitespace >> kwarg_list.as(:case_kwargs)).maybe)
           end

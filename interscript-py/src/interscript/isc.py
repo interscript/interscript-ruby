@@ -456,6 +456,14 @@ def isc_to_compiled_map(doc: IscDocument) -> CompiledMap:
         functions={},
         metadata=dict(doc.metadata) if doc.metadata else None,
         languages=doc.languages,
+        # IS-1 v2 R6.2/R6.3: unaliased dependencies are library imports;
+        # aliased dependencies expose aliases only as `<alias>.<name>`.
+        dependency_imports=(
+            tuple(d.target for d in doc.dependencies if d.alias_name is None)
+            if doc.dependencies
+            else None
+        ),
+        dependency_aliases=dep_aliases,
     )
 
 

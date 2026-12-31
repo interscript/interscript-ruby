@@ -131,6 +131,8 @@ def reverse_map(map_: CompiledMap) -> CompiledMap:
         stages=tuple(_reverse_stage(s) for s in map_.stages),
         aliases=map_.aliases,
         functions=map_.functions,
+        dependency_imports=map_.dependency_imports,
+        dependency_aliases=dict(map_.dependency_aliases),
     )
 
 

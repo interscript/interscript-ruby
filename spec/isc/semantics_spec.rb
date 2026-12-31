@@ -341,6 +341,18 @@ RSpec.describe "ISC semantics — funcall and stdlib" do
     end
   end
 
+  it "rules: reverse, strip and swapcase are stage directives with String semantics (WO19 G6)" do
+    with_map("tst-fn-5.isc", system_map(57, "stage main { reverse }")) do
+      expect(Interscript.transliterate("tst-fn-5", "abc")).to eq("cba")
+    end
+    with_map("tst-fn-6.isc", system_map(58, "stage main { strip }")) do
+      expect(Interscript.transliterate("tst-fn-6", "  a b  ")).to eq("a b")
+    end
+    with_map("tst-fn-7.isc", system_map(59, "stage main { swapcase }")) do
+      expect(Interscript.transliterate("tst-fn-7", "aBc")).to eq("AbC")
+    end
+  end
+
   it "rules: separate joins characters; the separator item sets the separator" do
     with_map("tst-sep-1.isc", system_map(55, "stage main { separate }")) do
       expect(Interscript.transliterate("tst-sep-1", "abc", compiler: Interscript::Interpreter)).to eq("a b c")

@@ -193,6 +193,16 @@ class CompiledMap:
     functions: dict[str, FunctionDef]
     metadata: dict[str, Any] | None = None
     languages: tuple[str, ...] | None = None  # ISC-WF-1 W3 declared languages
+    # IS-1 v2 R6.2/R6.3 dependency scoping (additive IR fields, emitted
+    # only when the map declares dependencies):
+    #   dependency_imports — targets declared WITHOUT `as` (library
+    #     imports): their own aliases join the bare alias scope;
+    #   dependency_aliases — alias -> target for `dependency "x" as a`
+    #     (aliased dependencies): reachable only as `<alias>.<name>`.
+    # `None` (legacy IR without the fields) = every dependency imports
+    # (the pre-ruling behaviour).
+    dependency_imports: tuple[str, ...] | None = None
+    dependency_aliases: dict[str, str] = field(default_factory=dict)
 
     def stage(self, name: str) -> Stage | None:
         for s in self.stages:
@@ -293,4 +303,12 @@ def map_from_json(obj: dict[str, Any]) -> CompiledMap:
         },
         metadata=dict(obj["metadata"]) if obj.get("metadata") else None,
         languages=tuple(str(x) for x in obj["languages"]) if obj.get("languages") else None,
+        dependency_imports=(
+            tuple(str(x) for x in obj["dependencyImports"])
+            if "dependencyImports" in obj
+            else None
+        ),
+        dependency_aliases={
+            str(k): str(v) for k, v in (obj.get("dependencyAliases") or {}).items()
+        },
     )

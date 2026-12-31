@@ -5,6 +5,9 @@ sub { from some("a") to ref(1) }
 sub { from maybe("-") + "b" to "B" }
 }
 downcase
+reverse
+strip
+swapcase
 compose
 separate separator "-"
 }
