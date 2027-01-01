@@ -14,7 +14,7 @@ module Interscript::ML
     EOS_ID = 1
     UNK_ID = 2
 
-    DEFAULT_INDEX_URL = "https://github.com/interscript/interscript-models/releases/download/index-v21/models-index.yaml"
+    DEFAULT_INDEX_URL = "https://github.com/interscript/interscript-models/releases/download/index-v22/models-index.yaml"
 
     class FormatError < StandardError; end
     class RegistryError < StandardError; end
@@ -174,7 +174,10 @@ module Interscript::ML
         else
           File.read(source)
         end
-        raw = YAML.safe_load(text, permitted_classes: [], aliases: false)
+        # Published index assets expand the WO87 renames into alias
+        # entries that share blocks with their canonical entry, so the
+        # release workflow's YAML dump emits anchors/aliases.
+        raw = YAML.safe_load(text, permitted_classes: [], aliases: true)
         raise RegistryError, "index must have version: 1" if raw["version"] != 1
         raw.fetch("models", {})
       end
