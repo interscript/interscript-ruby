@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `Interscript::ML::IMF.load_index` accepts YAML anchors/aliases, as
-  the published index assets carry them since index-v16 (alias entries
+  the published index assets carry them since index-v13 (alias entries
   share blocks with their canonical model). Resolving through the
   default index now works end-to-end.
 

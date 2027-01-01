@@ -198,7 +198,7 @@ RSpec.describe Interscript::ML::IMF do
     end
 
     it "loads published index YAML with anchors and aliases" do
-      # index-v16+ assets expand the WO87 renames into alias entries
+      # index-v13+ assets expand the WO87 renames into alias entries
       # sharing blocks with their canonical entry, serialised as YAML
       # anchors/aliases by the release workflow.
       sha = Digest::SHA256.hexdigest("tiny")
