@@ -197,6 +197,37 @@ RSpec.describe Interscript::ML::IMF do
       expect(Interscript::ML::IMF::DEFAULT_INDEX_URL).not_to include("raw.githubusercontent")
     end
 
+    it "loads published index YAML with anchors and aliases" do
+      # index-v16+ assets expand the WO87 renames into alias entries
+      # sharing blocks with their canonical entry, serialised as YAML
+      # anchors/aliases by the release workflow.
+      sha = Digest::SHA256.hexdigest("tiny")
+      yaml = <<~YAML
+        version: 1
+        models:
+          tiny-1.0:
+            filename: tiny-1.0.zip
+            sha256: #{sha}
+            parts: &parts
+              - url: file:///tmp/tiny-1.0.zip
+                sha256: #{sha}
+                size: 1
+          tiny-old-1.0:
+            alias_for: tiny-1.0
+            filename: tiny-1.0.zip
+            sha256: #{sha}
+            parts: *parts
+      YAML
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "models-index.yaml")
+        File.write(path, yaml)
+        entries = Interscript::ML::IMF.load_index(path)
+        expect(entries.keys.sort).to eq(["tiny-1.0", "tiny-old-1.0"])
+        expect(entries["tiny-old-1.0"]["parts"]).to eq(entries["tiny-1.0"]["parts"])
+        expect(entries["tiny-old-1.0"]["alias_for"]).to eq("tiny-1.0")
+      end
+    end
+
     it "verifies the .sha256 sidecar on HTTP index fetches" do
       require "socket"
       body = "version: 1\nmodels: {}\n"

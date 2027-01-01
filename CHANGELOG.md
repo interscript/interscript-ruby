@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `index-v22/models-index.yaml` unless `index_url:`,
   `INTERSCRIPT_ML_INDEX` or `SECRYST_INDEX` overrides it.
 
+### Fixed
+
+- `Interscript::ML::IMF.load_index` accepts YAML anchors/aliases, as
+  the published index assets carry them since index-v16 (alias entries
+  share blocks with their canonical model). Resolving through the
+  default index now works end-to-end.
+
 ## [3.9.11] — 2026-12-31
 
 ### Changed
