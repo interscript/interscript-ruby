@@ -3,7 +3,6 @@
 
 require "optparse"
 require "fileutils"
-require "pathname"
 require "strscan"
 
 module Interscript

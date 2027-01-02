@@ -41,7 +41,9 @@ jobs:
 
       - name: Install bundle
         working-directory: ruby
-        run: bundle install --jobs 4 --retry 3 --with jsexec
+        run: |
+          bundle config set --local with 'jsexec'
+          bundle install --jobs 4 --retry 3
 
       - name: Generate visualization JSON
         working-directory: ruby
