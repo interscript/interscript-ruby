@@ -41,7 +41,7 @@ jobs:
         run: ln -s "$PWD/_rs" "$GITHUB_WORKSPACE/../interscript-rs"
       - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "4.1"
           bundler-cache: true
       - name: Compile the native engine
         run: bundle exec rake compile
