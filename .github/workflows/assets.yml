@@ -35,13 +35,15 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: "4.1"
           bundler-cache: true
           working-directory: ruby
 
       - name: Install bundle
         working-directory: ruby
-        run: bundle install --jobs 4 --retry 3 --with jsexec
+        run: |
+          bundle config set --local with 'jsexec'
+          bundle install --jobs 4 --retry 3
 
       - name: Generate visualization JSON
         working-directory: ruby

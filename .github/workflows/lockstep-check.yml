@@ -22,7 +22,7 @@ jobs:
         run: git clone --depth 1 https://github.com/interscript/maps ../maps
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "4.1"
       - name: Report both version numbers
         run: |
           echo "gem:    $(ruby -Ilib -e 'require "interscript/version"; print Interscript::VERSION')"
